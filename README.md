@@ -241,6 +241,10 @@ under the shareable key (see below). They are also what `encryptCardData()` and
 `PaymentCardForm` use. Without them a charge fails with
 `AUTH_SHAREABLE_KEY_MISSING` before anything is sent.
 
+A request to the gateway waits 30 seconds for the next data before it fails with
+`NETWORK_TIMEOUT` (`NETWORK_001`); pass `requestTimeoutMs`, in milliseconds, to change that. The
+iOS SDK waits the same 30 seconds by default since 3.2.
+
 **No Activity on every call.** With the Context from `initialize`, the SDK follows the screen in
 front itself: it opens the 3DS challenge and the Google Pay sheet from the Activity that is
 resumed, held by a weak reference, and reads the device's browser data without one. A call may
@@ -1727,7 +1731,7 @@ try {
 
 The default of `requestTimeoutMs` stays 30 seconds. A value the client cannot use, zero, negative
 or out of range, falls back to that default when the config is built, so `requestTimeoutMs` reads
-back the value in use, as on iOS, whose default is 60 seconds.
+back the value in use, as on iOS, whose default is 30 seconds too since 3.2 (60 before).
 
 ## Migrating from 1.x
 

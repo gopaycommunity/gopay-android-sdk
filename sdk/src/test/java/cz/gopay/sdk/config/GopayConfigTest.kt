@@ -23,6 +23,14 @@ class GopayConfigTest {
     }
 
     @Test
+    fun `the default request timeout is 30 seconds, as on iOS`() {
+        // A value shared with the iOS SDK (30 s there too since 3.2), and the one React Native
+        // passes: changing it here alone breaks parity.
+        assertEquals(30_000L, GopayConfig.DEFAULT_REQUEST_TIMEOUT_MS)
+        assertEquals(30_000L, GopayConfig(GopayEnvironment.SANDBOX).requestTimeoutMs)
+    }
+
+    @Test
     fun `a requestTimeoutMs the SDK cannot use reads back as the default, as on iOS`() {
         for (unusable in listOf(0L, -1L, Long.MIN_VALUE, Int.MAX_VALUE + 1L, Long.MAX_VALUE)) {
             val config = GopayConfig(GopayEnvironment.SANDBOX, requestTimeoutMs = unusable)
