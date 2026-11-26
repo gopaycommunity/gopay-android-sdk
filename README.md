@@ -1155,6 +1155,8 @@ error has to read as an error whatever the palette says.
 A host whose theme has no `values-night` variant keeps its light colors when the system turns dark,
 and so does the form inside it — consistently with everything else on that screen. A host that
 wants the form to follow dark mode gives its theme a night variant, as it would for its own views.
+The form follows a switch while it is on screen, also in an app that handles the `uiMode` change
+itself and keeps its activity, as every React Native and Expo app does.
 Where the attribute is missing entirely the SDK falls back to a neutral pair chosen by the system
 setting, so the form is never unreadable.
 

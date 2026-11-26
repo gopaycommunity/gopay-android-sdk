@@ -1,5 +1,6 @@
 package cz.gopay.sdk.ui
 
+import android.content.res.Configuration
 import android.util.TypedValue
 import androidx.annotation.AttrRes
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -10,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -266,11 +268,17 @@ internal fun PaymentCardFormTheme.helperTextStyle(): TextStyle = TextStyle(
  *
  * An attribute can be a literal color or a color state list, and a host theme need not define it at
  * all, so all three cases are handled and the caller decides what an absent one falls back to.
+ *
+ * Read again whenever the night mode changes. An app that handles the `uiMode` change itself, every
+ * React Native and Expo app among them, keeps its activity and its `Theme` object across a switch:
+ * the platform rebases that theme on the new configuration, but the object stays the same, so a
+ * lookup remembered by the theme alone would keep answering with the colors of the old mode.
  */
 @Composable
 private fun hostThemeColor(@AttrRes attr: Int): Color? {
     val context = LocalContext.current
-    return remember(context.theme, attr) {
+    val nightMode = LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    return remember(context.theme, attr, nightMode) {
         val resolved = TypedValue()
         when {
             // First, and on its own: resolveAttribute is what fills `resolved`, so nothing below
