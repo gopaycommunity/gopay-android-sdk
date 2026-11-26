@@ -125,7 +125,9 @@ class GopaySDK private constructor(config: GopayConfig) {
      *
      * Each [paymentId] may have at most one live session at a time; call [PaymentSession.close]
      * before starting another for the same payment, or use [getPaymentSession] to reuse an
-     * existing one.
+     * existing one. A second `startPaymentSession` for a payment that already has a live session
+     * throws [GopayErrorCodes.AUTH_PAYMENT_SESSION_ALREADY_EXISTS] before anything goes out,
+     * whatever secret it carries and with or without a network.
      *
      * Once started, the session tells GoPay which SDK and version works with the payment, and
      * GoPay sets the payment's language from the device's languages. This call returns once GoPay
@@ -144,6 +146,8 @@ class GopaySDK private constructor(config: GopayConfig) {
      *              Pass a narrower one, e.g. `payment:read` alone, to only read the payment.
      * @throws GopaySDKException [GopayErrorCodes.VALIDATION_INVALID_INPUT] for an empty
      *         [paymentId] or [paymentSecret], before anything is sent, as on iOS;
+     *         [GopayErrorCodes.AUTH_PAYMENT_SESSION_ALREADY_EXISTS] when [paymentId] has a live
+     *         session, checked before the token request;
      *         [GopayErrorCodes.AUTH_PAYMENT_SESSION_CLOSED] when [initialize] switched to another
      *         connection while this call waited for the token, which closed the session with
      *         the others of this instance; start it again on [getInstance].
@@ -158,6 +162,13 @@ class GopaySDK private constructor(config: GopayConfig) {
         // An instance an initialize with another connection replaced starts nothing: no token
         // exchange, and the same error as a start it overtakes below.
         if (replaced) reportErrors(paymentId) { throw closedByInitialize(paymentId) }
+
+        // A payment with a live session is refused before anything goes out: no token request,
+        // nothing attached to the operational data, the session left as it is. The secret and
+        // the network then cannot turn the refusal into another error. Two starts racing past
+        // this point are still told apart when they register. A session that is closing does not
+        // count: close() wipes it before it leaves the registry.
+        if (sessions[paymentId]?.isClosed == false) throw sessionAlreadyExists(paymentId)
 
         val session = createSession(paymentId, paymentSecret, scope)
         register(session)
@@ -249,15 +260,16 @@ class GopaySDK private constructor(config: GopayConfig) {
      */
     private fun register(session: PaymentSession) {
         val paymentId = session.paymentId
-        // putIfAbsent is the only check needed — concurrent callers either land here or in close()
-        // below if they raced and lost.
-        if (sessions.putIfAbsent(paymentId, session) != null) {
+        // One atomic step: concurrent callers either land here or in close() below if they raced
+        // and lost. A session that is closing gives way: close() unregisters it only when it is
+        // still the one registered.
+        val registered = sessions.compute(paymentId) { _, current ->
+            if (current == null || current.isClosed) session else current
+        }
+        if (registered !== session) {
             session.close()
             telemetry?.detach(paymentId)
-            throw GopaySDKException(
-                code = GopayErrorCodes.AUTH_PAYMENT_SESSION_ALREADY_EXISTS,
-                message = "A PaymentSession for $paymentId already exists; close it before starting a new one."
-            )
+            throw sessionAlreadyExists(paymentId)
         }
         // An initialize with another connection ran while the token was on its way and closed
         // the sessions it found: this one is closed as they were, and the start fails as a call
@@ -273,6 +285,12 @@ class GopaySDK private constructor(config: GopayConfig) {
             reportErrors(paymentId) { throw closedByInitialize(paymentId) }
         }
     }
+
+    /** The error of a start for a payment that has a live session. */
+    private fun sessionAlreadyExists(paymentId: String) = GopaySDKException(
+        code = GopayErrorCodes.AUTH_PAYMENT_SESSION_ALREADY_EXISTS,
+        message = "A PaymentSession for $paymentId already exists; close it before starting a new one."
+    )
 
     /** The error of a start that an initialize with another connection overtook. */
     private fun closedByInitialize(paymentId: String) = GopaySDKException(

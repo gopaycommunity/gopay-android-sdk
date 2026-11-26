@@ -105,6 +105,12 @@ class PaymentSession internal constructor(
     @Volatile
     private var paymentSecret: String? = null
 
+    /**
+     * Whether [close] has run, or begun: it wipes the secret first and unregisters the session
+     * last, so a session can be closed for a moment while it is still registered.
+     */
+    internal val isClosed: Boolean get() = paymentSecret == null
+
     @Volatile
     private var token: String? = null
 

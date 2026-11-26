@@ -478,8 +478,11 @@ class ReinitializeTest {
         GopaySDK::class.java.getDeclaredField("sessions").apply { isAccessible = true }.set(
             old,
             object : ConcurrentHashMap<String, PaymentSession>() {
-                override fun putIfAbsent(key: String, value: PaymentSession): PaymentSession? =
-                    super.putIfAbsent(key, value).also {
+                override fun compute(
+                    key: String,
+                    remappingFunction: java.util.function.BiFunction<in String, in PaymentSession?, out PaymentSession?>
+                ): PaymentSession? =
+                    super.compute(key, remappingFunction).also {
                         registered.countDown()
                         proceed.await(30, TimeUnit.SECONDS)
                     }
