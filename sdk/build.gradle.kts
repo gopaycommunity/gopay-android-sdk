@@ -186,10 +186,9 @@ dependencies {
     // Google Pay
     implementation("com.google.android.gms:play-services-wallet:19.4.0")
     
-    implementation(libs.androidx.foundation.android)
-
-    // Compose dependencies - foundation only, the card form uses no Material
-    val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
+    // Compose dependencies - foundation only, the card form uses no Material. The BOM of the
+    // version catalog, the one the demo uses too.
+    val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)
     androidTestImplementation(composeBom)
 

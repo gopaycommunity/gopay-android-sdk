@@ -7,8 +7,8 @@ junitVersion = "1.2.1"
 espressoCore = "3.6.1"
 lifecycleRuntimeKtx = "2.8.7"
 activityCompose = "1.8.0"
-composeBom = "2024.04.01"
-foundationAndroid = "1.8.2"
+# One Compose line for the SDK and the demo; the SDK publishes it as its platform dependency.
+composeBom = "2025.05.01"
 materialIconsVersion = "1.5.4"
 zxingCore = "3.5.3"
 # The SDK module pins the same line in its build file.
@@ -35,7 +35,6 @@ androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-toolin
 androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
-androidx-foundation-android = { group = "androidx.compose.foundation", name = "foundation-android", version.ref = "foundationAndroid" }
 # Demo app only — renders the bank-transfer QR payload the gateway returns as a scannable bitmap.
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
