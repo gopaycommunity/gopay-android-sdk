@@ -75,8 +75,10 @@ jobs:
       TITLE: 'CI: tests failed on master'
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       SHA: ${{ github.sha }}
-      # A timed-out or cancelled job counts as a failure, so a hang is reported too.
-      FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      # Anything but success counts as a failure: a timed-out or cancelled job, so a hang is
+      # reported too, and a job GitHub dropped while it was still queued, which reports neither
+      # failure nor cancelled and would otherwise close the issue as passed without running.
+      FAILED: ${{ needs.test.result != 'success' }}
 
     steps:
       - name: Open, update or close the failure issue

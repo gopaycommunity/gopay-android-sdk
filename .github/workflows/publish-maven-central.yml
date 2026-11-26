@@ -199,7 +199,17 @@ jobs:
   notify:
     name: Failure issue
     needs: [resolve, publish]
-    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    # A run that was to publish (a tag, or a manual run) and did not end as it should: resolve
+    # succeeded and publish either succeeded or was skipped because resolve found nothing to
+    # publish (a tag that is not X.Y.Z). Anything else is reported: a failure, a cancel, or a
+    # job GitHub dropped while it was still queued, which reports neither. The mirror creating a
+    # branch runs neither job and reports nothing.
+    if: >-
+      always() &&
+      (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') &&
+      !(needs.resolve.result == 'success' &&
+        (needs.publish.result == 'success' ||
+         (needs.resolve.outputs.publish != 'true' && needs.publish.result == 'skipped')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
