@@ -534,9 +534,11 @@ class GopaySDK private constructor(config: GopayConfig) {
          * `shareableKey`, `requestTimeoutMs` and `debugLoggingEnabled`) the SDK keeps its instance
          * and its open payment sessions and sends no second `init` event; only the new
          * `errorCallback`, `locale`, `customLocales` and [context] take effect, for the sessions
-         * started before too. With a different connection the SDK switches and closes every
-         * open payment session, as [closeAllPaymentSessions] does: a call on such a session
-         * fails with [GopayErrorCodes.AUTH_PAYMENT_SESSION_CLOSED], as after
+         * started before too. The new `customLocales` replace those of the `initialize` before,
+         * whatever the connection: a code the new config leaves out is removed. With a
+         * different connection the SDK switches and closes every open payment session, as
+         * [closeAllPaymentSessions] does: a call on such a session fails with
+         * [GopayErrorCodes.AUTH_PAYMENT_SESSION_CLOSED], as after
          * [PaymentSession.close], and [startPaymentSession] for the same payment starts a new
          * one. An `initialize` that fails changes nothing.
          *
@@ -607,7 +609,7 @@ class GopaySDK private constructor(config: GopayConfig) {
         /** What every [install] takes from [config] and [context], whatever the connection. */
         private fun applyRuntimeSettings(config: GopayConfig, context: Context?) {
             ErrorReporter.setErrorCallback(config.errorCallback)
-            GopayLocales.registerAll(config.customLocales)
+            GopayLocales.replaceConfigured(config.customLocales)
             GopayLocales.setDefaultLocale(config.locale)
             // The Context of the latest initialize is the one that counts, like its config.
             if (context != null) ForegroundScreen.install(context) else ForegroundScreen.uninstall()

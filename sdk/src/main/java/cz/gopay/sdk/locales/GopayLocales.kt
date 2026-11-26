@@ -2,6 +2,7 @@ package cz.gopay.sdk.locales
 
 import androidx.annotation.VisibleForTesting
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Registry and resolver for [GopayLocaleStrings] used by the payment card form.
@@ -345,8 +346,21 @@ object GopayLocales {
         "uk" to UK,
     )
 
-    /** Host-registered custom locales; take priority over [builtIn] for the same code. */
-    private val custom: MutableMap<String, GopayLocaleStrings> = mutableMapOf()
+    /**
+     * Host-registered custom locales; take priority over [builtIn] for the same code. Read
+     * without a lock by the form, from any thread; written under [customLock].
+     */
+    private val custom = ConcurrentHashMap<String, GopayLocaleStrings>()
+
+    /**
+     * The codes the latest `GopaySDK.initialize` registered from `GopayConfig.customLocales`,
+     * which the next one removes again. A code registered by hand is not among them, until a
+     * config takes it over. Under [customLock].
+     */
+    private val configuredCodes = HashSet<String>()
+
+    /** One writer at a time, so a replacement by `initialize` is a single step. */
+    private val customLock = Any()
 
     /** SDK-wide preferred locale code, set from `GopayConfig.locale`. `null` means "use system". */
     @Volatile
@@ -356,19 +370,48 @@ object GopayLocales {
      * Registers (or overrides) a locale under [code]: the code first, then the strings, as
      * `register(_:strings:)` on iOS takes them. A registered locale shadows any built-in of
      * the same code. Codes are matched case-insensitively on the language part only.
+     *
+     * A locale registered here stays until it is registered again or [clearCustom] runs;
+     * `GopaySDK.initialize` does not remove it, unless a config's `customLocales` takes the same
+     * code over. Registering the code here again takes it back from the config.
      */
     fun register(code: String, strings: GopayLocaleStrings) {
-        custom[normalize(code)] = strings
+        val key = normalize(code)
+        synchronized(customLock) {
+            custom[key] = strings
+            configuredCodes.remove(key)
+        }
     }
 
-    /** Registers all entries of [locales]. Convenience for `GopayConfig.customLocales`. */
+    /** Registers all entries of [locales], each as [register] does. */
     fun registerAll(locales: Map<String, GopayLocaleStrings>) {
         locales.forEach { (code, strings) -> register(code, strings) }
     }
 
-    /** Removes all host-registered custom locales. Built-ins are unaffected. */
-    fun clearCustom() {
+    /**
+     * What `GopaySDK.initialize` does with `GopayConfig.customLocales`: removes the codes the
+     * previous `initialize` registered and registers [locales] in their place, an empty map
+     * meaning none, as one step. A code registered by hand stays, unless [locales] has it too:
+     * from then on it belongs to the config.
+     */
+    internal fun replaceConfigured(locales: Map<String, GopayLocaleStrings>): Unit = synchronized(customLock) {
+        // The new ones go in first and the old ones out after, so a form reading without the
+        // lock never finds a code that both configs carry missing for a moment.
+        val keys = locales.map { (code, strings) ->
+            normalize(code).also { key -> custom[key] = strings }
+        }.toSet()
+        (configuredCodes - keys).forEach { custom.remove(it) }
+        configuredCodes.clear()
+        configuredCodes.addAll(keys)
+    }
+
+    /**
+     * Removes all host-registered custom locales, those of `initialize` included. Built-ins are
+     * unaffected.
+     */
+    fun clearCustom(): Unit = synchronized(customLock) {
         custom.clear()
+        configuredCodes.clear()
     }
 
     /** All selectable locale codes — built-in plus host-registered custom — sorted alphabetically. */

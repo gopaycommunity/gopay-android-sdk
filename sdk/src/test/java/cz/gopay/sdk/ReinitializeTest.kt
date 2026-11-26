@@ -241,6 +241,58 @@ class ReinitializeTest {
     }
 
     @Test
+    fun `reinitialize with the same connection removes the customLocales the new config leaves out`() {
+        val strings = GopayLocales.EN.copy(panLabel = "Card")
+        initialize(config(customLocales = mapOf("xx" to strings, "en" to strings)))
+        assertSame(strings, GopayLocales.resolve("en"))
+
+        initialize(config(heard = heardSecond))
+
+        assertTrue("xx is gone", "xx" !in GopayLocales.availableCodes())
+        assertSame("en falls back to the built-in strings", GopayLocales.EN, GopayLocales.resolve("en"))
+    }
+
+    @Test
+    fun `reinitialize with another connection replaces the customLocales too`() {
+        val first = GopayLocales.EN.copy(panLabel = "First")
+        val second = GopayLocales.EN.copy(panLabel = "Second")
+        initialize(config(customLocales = mapOf("xx" to first, "yy" to first)))
+
+        initialize(config(clientId = "client-2", heard = heardSecond, customLocales = mapOf("yy" to second)))
+
+        assertTrue("xx is gone", "xx" !in GopayLocales.availableCodes())
+        assertSame(second, GopayLocales.resolve("yy"))
+    }
+
+    @Test
+    fun `a locale registered by hand outlives initialize until a config takes its code`() {
+        val byHand = GopayLocales.EN.copy(panLabel = "By hand")
+        val byConfig = GopayLocales.EN.copy(panLabel = "By config")
+        GopayLocales.register("xx", byHand)
+        GopayLocales.register("yy", byHand)
+
+        initialize(config(customLocales = mapOf("yy" to byConfig)))
+        assertSame("a code the config leaves alone stays as registered", byHand, GopayLocales.resolve("xx"))
+        assertSame("the config takes its code over", byConfig, GopayLocales.resolve("yy"))
+
+        initialize(config(heard = heardSecond))
+        assertSame(byHand, GopayLocales.resolve("xx"))
+        assertTrue("the code taken over goes with the config", "yy" !in GopayLocales.availableCodes())
+    }
+
+    @Test
+    fun `registering a code again by hand takes it back from the config`() {
+        val byConfig = GopayLocales.EN.copy(panLabel = "By config")
+        val byHand = GopayLocales.EN.copy(panLabel = "By hand")
+        initialize(config(customLocales = mapOf("xx" to byConfig)))
+        GopayLocales.register("XX-yy", byHand)
+
+        initialize(config(heard = heardSecond))
+
+        assertSame(byHand, GopayLocales.resolve("xx"))
+    }
+
+    @Test
     fun `two concurrent initialize calls with the same new connection make one`() {
         val old = initialize(config())
         val session = old.start()

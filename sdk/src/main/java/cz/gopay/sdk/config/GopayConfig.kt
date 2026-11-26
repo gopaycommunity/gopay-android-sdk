@@ -77,6 +77,10 @@ class GopayConfig(
      * Custom locale translations to register with the SDK, keyed by locale code. These are
      * available to the payment card form alongside the built-in locales and take priority over a
      * built-in of the same code. See [cz.gopay.sdk.locales.GopayLocaleStrings].
+     *
+     * Each `GopaySDK.initialize` replaces the `customLocales` of the one before, also with the
+     * same connection: a code the new config leaves out is removed. A locale registered by hand
+     * with `GopayLocales.register` stays, unless a config takes the same code over.
      */
     val customLocales: Map<String, GopayLocaleStrings> = emptyMap()
 ) {

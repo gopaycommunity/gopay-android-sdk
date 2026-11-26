@@ -264,7 +264,7 @@ Activity, and one that does not fails with `CONFIG_MISSING_CONTEXT` (`CONFIG_004
 connection (the environment, including the base URL of a development one, `clientId`,
 `shareableKey`, the request timeout and `debugLoggingEnabled`) the SDK keeps its open payment
 sessions and sends no second `init` event; only the new `errorCallback`, `locale` and
-`customLocales` take effect, and the new Context, for the sessions started before too. With a
+`customLocales` take effect (the new `customLocales` replace the old ones), and the new Context, for the sessions started before too. With a
 different connection the SDK switches and closes every open payment session, as
 `closeAllPaymentSessions` does; a call on such a session fails with `AUTH_PAYMENT_SESSION_CLOSED`,
 as after `close()`, and `startPaymentSession` for the same payment starts a new one. An `initialize`
@@ -1252,6 +1252,12 @@ GopaySDK.initialize(
 // or at runtime: GopayLocales.register("en", brandEnglish)
 PaymentCardForm(locale = "en")
 ```
+
+Each `initialize` replaces the `customLocales` of the one before, also with the same connection:
+a code the new config leaves out is removed and the form falls back to the built-in strings.
+A locale you add with `GopayLocales.register` stays until you replace it or call
+`GopayLocales.clearCustom()`, unless a later config's `customLocales` takes the same code; from
+then on that code belongs to the config.
 
 Validation error strings are localized too. With `validation = LIVE` or `ON_SUBMIT` the form
 shows them itself; with the default `HIDDEN` read them from the resolved locale:

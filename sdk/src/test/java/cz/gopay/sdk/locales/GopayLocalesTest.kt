@@ -138,6 +138,37 @@ class GopayLocalesTest {
     }
 
     @Test
+    fun replaceConfigured_isSafeAgainstConcurrentReadsAndWrites() {
+        // The form resolves its strings on the main thread while an initialize, a register or a
+        // clear runs on another: the map must neither throw nor lose a write.
+        val strings = GopayLocales.EN.copy(panLabel = "Card")
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val jobs = (0 until 4).map { worker ->
+                pool.submit {
+                    repeat(2_000) { i ->
+                        when (worker) {
+                            0 -> GopayLocales.replaceConfigured(mapOf("c$i" to strings))
+                            1 -> GopayLocales.register("h${i % 50}", strings)
+                            else -> {
+                                GopayLocales.resolve("c$i")
+                                GopayLocales.availableCodes()
+                            }
+                        }
+                    }
+                }
+            }
+            jobs.forEach { it.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        val custom = GopayLocales.availableCodes() - GopayLocales.builtIn.keys
+        assertEquals("only the last config's code and every hand-registered one", 51, custom.size)
+        assertTrue("c1999" in custom)
+    }
+
+    @Test
     fun builtIn_containsExpectedTwentyLocales() {
         val expected = setOf(
             "bg", "cs", "de", "en", "es", "et", "fr", "hr", "hu", "it",
