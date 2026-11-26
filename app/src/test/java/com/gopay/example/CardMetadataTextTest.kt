@@ -39,4 +39,52 @@ class CardMetadataTextTest {
             CardMetadataText.line(CardMetadata(scheme = CardScheme.MASTERCARD, corporate = true))
         )
     }
+
+    @Test
+    fun `the card details panel puts the corporate row first and stands it out`() {
+        val metadata = CardMetadata(
+            scheme = CardScheme.VISA,
+            corporate = true,
+            brand = "GOLD",
+            serviceType = CardServiceType.DEBIT,
+            issuer = "Example Bank",
+            issuerCountry = "CZE"
+        )
+
+        assertEquals(
+            listOf(
+                CardMetadataText.Row("Corporate card", "YES", emphasized = true),
+                CardMetadataText.Row("Scheme", "VISA"),
+                CardMetadataText.Row("Brand", "GOLD"),
+                CardMetadataText.Row("Service type", "DEBIT"),
+                CardMetadataText.Row("Issuer", "Example Bank"),
+                CardMetadataText.Row("Issuer country", "CZE")
+            ),
+            CardMetadataText.panel(metadata)
+        )
+    }
+
+    @Test
+    fun `the card details panel says NO for a card that is not corporate and dashes what is missing`() {
+        assertEquals(
+            listOf(
+                CardMetadataText.Row("Corporate card", "NO", emphasized = true),
+                CardMetadataText.Row("Scheme", "MASTERCARD"),
+                CardMetadataText.Row("Brand", "—"),
+                CardMetadataText.Row("Service type", "—"),
+                CardMetadataText.Row("Issuer", "—"),
+                CardMetadataText.Row("Issuer country", "—")
+            ),
+            CardMetadataText.panel(CardMetadata(scheme = CardScheme.MASTERCARD, corporate = false))
+        )
+    }
+
+    @Test
+    fun `no metadata gives no rows, and the panel says so`() {
+        assertEquals(null, CardMetadataText.panel(null))
+        assertEquals(
+            "No metadata: the gateway does not know this card, or the lookup did not answer.",
+            CardMetadataText.NO_METADATA_PANEL
+        )
+    }
 }

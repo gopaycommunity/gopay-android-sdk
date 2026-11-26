@@ -97,7 +97,9 @@ The screen is split into four numbered sections. Sections 3 and 4 appear once a 
    **Locale** dropdown, fill in the card, and tap **Encrypt card → JWE**. Then **Charge with
    encrypted card (JWE)**. **Encrypt card → JWE + metadata** makes the same JWE with
    `submitCardFormWithMetadata` and logs what the gateway knows about the card, or
-   `cardMetadata: no metadata`.
+   `cardMetadata: no metadata`. **Card details (BIN lookup)** submits the card form with
+   `submitCardFormWithMetadata` and shows what the gateway knows about the card, corporate or not
+   first; the form is emptied as by any submit, and the JWE is not used.
 6. Tap **Close** in section 2 when done.
 
 The **Theme** dropdown applies one of the themes in

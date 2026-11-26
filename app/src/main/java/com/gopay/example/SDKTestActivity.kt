@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.gopay.example.ui.theme.ExampleAppTheme
 import cz.gopay.sdk.GopaySDK
@@ -498,6 +501,14 @@ fun SDKTestScreen() {
                 CardFormSection(
                     isBusy = isBusy,
                     onError = { log("Error: $it") },
+                    onCardDetails = { result ->
+                        // The JWE stays unused: its length only says the encryption ran.
+                        log(
+                            "// Card details: submitCardFormWithMetadata() -> " +
+                                "JWE of ${result.encryptedPayload.length} characters, not used\n" +
+                                "// " + CardMetadataText.line(result.cardMetadata)
+                        )
+                    },
                     onJweWithMetadata = { result ->
                         jwe = result.encryptedPayload
                         // The same JWE as below, with what the gateway knows about the card.
@@ -626,8 +637,11 @@ fun CardFormSection(
     isBusy: Boolean,
     onError: (String) -> Unit,
     onJweWithMetadata: (EncryptedCardPayloadWithMetadata) -> Unit,
+    onCardDetails: (EncryptedCardPayloadWithMetadata) -> Unit,
     onJwe: (String) -> Unit
 ) {
+    // The "Card details" panel: unset until the first lookup, then its rows, empty for no metadata.
+    var cardDetails by remember { mutableStateOf<List<CardMetadataText.Row>?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
@@ -746,6 +760,23 @@ fun CardFormSection(
             Text("Encrypt card → JWE + metadata (submitCardFormWithMetadata)")
         }
 
+        // What the gateway knows about the card, corporate or not first. The JWE the call returns
+        // is not used; the form empties as after any submit.
+        OutlinedButton(
+            onClick = {
+                submit {
+                    val result = GopaySDK.getInstance().submitCardFormWithMetadata(CONSOLE_CARD_FORM_ID)
+                    cardDetails = CardMetadataText.panel(result.cardMetadata).orEmpty()
+                    onCardDetails(result)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isProcessing && !isBusy
+        ) {
+            Text("Card details (BIN lookup)")
+        }
+        cardDetails?.let { CardDetailsPanel(it) }
+
         errorMessage?.let { Text("Error: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
     }
 }
@@ -763,3 +794,47 @@ private fun maskIp(ip: String?): String {
     return groups.take(2).joinToString(separator.toString()) +
         separator + groups.drop(2).joinToString(separator.toString()) { "x" }
 }
+
+/**
+ * The card's metadata as rows, label on the left and value on the right, the corporate row
+ * first and in bold, its YES in the accent color; [rows] empty says there is no metadata.
+ */
+@Composable
+private fun CardDetailsPanel(rows: List<CardMetadataText.Row>) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("Card details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (rows.isEmpty()) {
+                Text(CardMetadataText.NO_METADATA_PANEL, style = MaterialTheme.typography.bodyMedium)
+            }
+            rows.forEach { row ->
+                // The label keeps its own width; a long value, an issuer's full name above all,
+                // wraps beside it, aligned to the end, as on iOS.
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        row.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (row.emphasized) FontWeight.Bold else null
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        row.value,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (row.emphasized) FontWeight.Bold else null,
+                        color = if (row.emphasized && row.value == "YES") {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
