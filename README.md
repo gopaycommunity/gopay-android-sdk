@@ -716,6 +716,14 @@ Button(onClick = { submitAttempted = true; pay() }) { Text("Pay") }
 The value you pass is the flag, as the `submitAttempted` binding is on iOS: store what
 `onSubmitAttemptedChange` reports, or the flag stays as you passed it.
 
+The SDK raises the form's `submitAttempted` flag on every `submitCardForm()` and
+`submitCardFormWithMetadata()` for the form, in all three `validation` modes. In `HIDDEN` the
+form shows nothing for it, but a host that passes `submitAttempted` hears `true` and can show
+its own errors. A form that leaves the screen with the flag raised lowers it and tells the host
+`false`, as it reports itself invalid when it leaves. The form keeps a flag of its own even while
+the host drives it: when the host stops passing `submitAttempted`, the form carries on from the
+last value it showed, and when the host starts passing it, the host's value counts.
+
 **Autofill is off unless you turn it on.** The form declares its fields unfillable to autofill
 services and gives them no card hints. That is a declaration, not a barrier: focusing a field
 still starts an autofill request, and a service that ignores the declared type can still see the

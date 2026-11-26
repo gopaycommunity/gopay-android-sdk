@@ -51,6 +51,30 @@ class SubmitAttemptedFlagTest {
     }
 
     @Test
+    fun `a clear in the same frame as the submit lowers the flag the host has not passed back yet`() {
+        val flag = SubmitAttemptedFlag()
+        // The host drives the flag, but its answer comes only with the next composition: here,
+        // within one frame, it still passes false.
+        flag.set(true, host = false, onChange = onChange)
+        flag.set(false, host = false, onChange = onChange)
+
+        assertEquals("true for the submit, then false for the clear", listOf(true, false), changes)
+    }
+
+    @Test
+    fun `once the host has answered, its value is what the SDK compares with again`() {
+        val flag = SubmitAttemptedFlag()
+        flag.set(true, host = false, onChange = onChange)
+        // The host stored true, composed, and then lowered the flag itself.
+        flag.follow(host = true)
+        flag.follow(host = false)
+
+        flag.set(false, host = false, onChange = onChange)
+
+        assertEquals("the clear finds the flag down already", listOf(true), changes)
+    }
+
+    @Test
     fun `the host raises and lowers it itself`() {
         val flag = SubmitAttemptedFlag()
 

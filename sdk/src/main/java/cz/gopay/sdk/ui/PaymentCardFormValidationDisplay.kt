@@ -9,7 +9,9 @@ enum class PaymentCardFormValidationDisplay {
     /**
      * Render no inline errors; display is host-driven (the default, and the only behaviour
      * before 2.2). Read the localized strings with `GopaySDK.currentLocaleStrings(...)` to show
-     * your own, from the `VALIDATION_008` or `VALIDATION_007` a submit throws.
+     * your own, from the `VALIDATION_008` or `VALIDATION_007` a submit throws. A submit still
+     * raises the form's `submitAttempted` flag here, which shows nothing, but a host that passes
+     * `onSubmitAttemptedChange` hears `true` and can show its own errors by it.
      */
     HIDDEN,
 

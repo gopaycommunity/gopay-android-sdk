@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -143,13 +144,19 @@ data class PaymentFormInputs(
  *                        (the default) leaves the flag to the form. Pass a value to drive it
  *                        yourself, to raise it when your button is tapped before you call the SDK
  *                        or to lower it, together with [onSubmitAttemptedChange]: the value you
- *                        pass is the flag, as the `submitAttempted` binding is on iOS.
+ *                        pass is the flag, as the `submitAttempted` binding is on iOS. The form
+ *                        keeps a flag of its own all the same: when you stop passing a value, it
+ *                        carries on from the last value it showed, and when you start, yours
+ *                        counts.
  * @param onSubmitAttemptedChange Told when the SDK changes the flag: `true` when
- *                                [GopaySDK.submitCardForm] is called for this form, before the
- *                                card is judged, and `false` when the form empties its fields,
- *                                after a successful submit or [GopaySDK.clearCardFormData]. With
- *                                [submitAttempted], store what it reports, or the flag stays as
- *                                you passed it.
+ *                                [GopaySDK.submitCardForm] or
+ *                                [GopaySDK.submitCardFormWithMetadata] is called for this form,
+ *                                in every [validation] mode and before the card is judged, and
+ *                                `false` when the form empties its fields, after a successful
+ *                                submit or [GopaySDK.clearCardFormData], and when the form
+ *                                registered under [formId] leaves the screen with the flag
+ *                                raised. With [submitAttempted], store what it reports, or the
+ *                                flag stays as you passed it.
  */
 @Composable
 fun PaymentCardForm(
@@ -208,6 +215,9 @@ fun PaymentCardForm(
     // it passed when the form registered.
     val attemptedFlag = remember { SubmitAttemptedFlag(restoredFlags.submitAttempted) }
     val attempted = attemptedFlag.value(submitAttempted)
+    // The form's own flag follows what the host passes, so it carries on from the value the
+    // form showed when the host stops driving it.
+    SideEffect { attemptedFlag.follow(submitAttempted) }
     val currentHostAttempted by rememberUpdatedState(submitAttempted)
     val currentOnSubmitAttemptedChange by rememberUpdatedState(onSubmitAttemptedChange)
     val setSubmitAttempted = { value: Boolean ->
@@ -272,6 +282,9 @@ fun PaymentCardForm(
     // while the form is on screen, with the reset the SDK runs after a successful submit or
     // clearCardFormData, and synced with every edit below. Dropped when the form leaves; a form
     // leaving for a configuration change has parked its card first, see below.
+    // Set once the form leaves the composition, before the registration below is disposed:
+    // effects are disposed in reverse order, so the departure further down runs first.
+    val departure = remember { Departure() }
     DisposableEffect(resolvedFormId) {
         CardFormStore.register(
             resolvedFormId,
@@ -281,10 +294,19 @@ fun PaymentCardForm(
         CardFormStore.update(resolvedFormId, owner, snapshot())
         onDispose {
             val wasRegistered = CardFormStore.unregister(resolvedFormId, owner)
-            // The host's pay button must not stay enabled for a form that is gone. Not for a
-            // configuration change: the form that comes back reports the card it took over.
-            if (wasRegistered && view.context.findActivity()?.isChangingConfigurations != true) {
+            // Not for a configuration change: the form that comes back reports the card it took
+            // over, and the flag it was parked with.
+            val forGood = view.context.findActivity()?.isChangingConfigurations != true
+            if (wasRegistered && forGood) {
+                // The host's pay button must not stay enabled for a form that is gone.
                 currentOnValidityChange?.invoke(false)
+                // Nor its errors stay raised: a form leaving with the flag up lowers it and says
+                // so, as it reports itself invalid. Only when it leaves, not for a new formId.
+                if (departure.left) setSubmitAttempted(false)
+            } else if (departure.left) {
+                // A form another one under its id replaced leaves the host's flag to that one,
+                // which shares it, and lowers only its own.
+                attemptedFlag.forget()
             }
         }
     }
@@ -328,7 +350,8 @@ fun PaymentCardForm(
             cardNumberLeft = false
             expirationLeft = false
             cvvLeft = false
-            attemptedFlag.forget()
+            // The submit flag is lowered by the registration above, which is disposed after this.
+            departure.left = true
         }
     }
 
@@ -480,4 +503,9 @@ fun PaymentCardForm(
             }
         }
     }
+}
+
+/** Whether a [PaymentCardForm] has left the composition, as its effects are being disposed. */
+private class Departure {
+    var left = false
 }

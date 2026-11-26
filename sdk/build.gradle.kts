@@ -52,6 +52,11 @@ android {
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.1"
     }
+    testOptions {
+        // The card form tests compose the form on the JVM under Robolectric, which needs the
+        // merged manifest and resources of the unit test variant.
+        unitTests.isIncludeAndroidResources = true
+    }
     publishing {
         singleVariant("release") {
             withSourcesJar()
@@ -193,6 +198,10 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.runtime:runtime")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    // The activity the compose test rule hosts the card form in, and an Android runtime for it on
+    // the JVM. Test only: neither reaches the published library.
+    testImplementation("androidx.compose.ui:ui-test-manifest")
+    testImplementation("org.robolectric:robolectric:4.14.1")
     androidTestImplementation("androidx.compose.ui:ui-test")
 
     testImplementation(libs.junit)
