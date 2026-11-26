@@ -64,12 +64,18 @@ internal object PaymentVerificationPolicy {
      * answer at all: a blank one, a bare `https://` or one like `https://user@/r` would match
      * every page of the challenge as a prefix and close it on its first navigation as answered.
      *
-     * Canonical is what `HttpUrl` makes of it, which is also how the WebView reports a
+     * Canonical is what `HttpUrl` makes of it, which is close to how the WebView reports a
      * navigation: scheme and host in lower case, an international host in punycode, surrounding
      * whitespace trimmed, the default port dropped and the path and query percent-encoded. A
      * merchant's `HTTPS://Shop.Example/return` would otherwise never match the
      * `https://shop.example/return` the ACS comes back to. iOS applies the same conditions
      * through `URLComponents`.
+     *
+     * Close, not identical, for an international host. OkHttp converts it with `java.net.IDN`
+     * (IDNA 2003), the WebView with UTS 46 (IDNA 2008), and the two disagree on a few characters,
+     * `ß`, the final `ς` and the zero-width joiners among them: such a host comes out as two
+     * different punycode forms and the return is not recognized. A return URL written in
+     * punycode, or in plain ASCII, matches either way.
      */
     fun completionUrlFor(returnUrl: String?): String =
         returnUrl?.toHttpUrlOrNull()
@@ -128,8 +134,13 @@ internal object PaymentVerificationPolicy {
             ?.let(::sanitizedHandOff)
 
     /**
-     * Reduces a parsed hand-off to a browsable VIEW with nothing of the page's choosing left on
-     * it.
+     * Reduces a parsed hand-off to a browsable intent with nothing of the page's choosing left
+     * on it but its action and data.
+     *
+     * The action stays what `parseUri` made of the URL: `VIEW` for an ordinary link and for an
+     * `intent://` that names none, the named one otherwise. `CATEGORY_BROWSABLE` is what keeps it
+     * safe either way, since only an activity that declares itself openable from a browser can
+     * take it.
      *
      * The URL arrives from the network, and `parseUri` happily carries an explicit component or
      * a selector out of an `intent://` string, which would turn a challenge page into a way to
