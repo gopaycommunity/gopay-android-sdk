@@ -1,5 +1,6 @@
 package com.gopay.example.checkout
 
+import com.gopay.example.DemoAmount
 import com.gopay.example.DemoChallenge
 import cz.gopay.sdk.exception.GopayErrorCodes
 import cz.gopay.sdk.model.ChallengePreference
@@ -133,6 +134,20 @@ class CheckoutControllerPaymentTest {
             )
         } finally {
             DemoChallenge.preference = ChallengePreference.AUTO
+        }
+    }
+
+    @Test
+    fun `the checkout creates its payment for the amount picked on the main menu`() = runTest {
+        try {
+            DemoAmount.selected = DemoAmount.THOUSAND_CZK
+
+            controller.open()
+
+            assertEquals(listOf(100_000), services.amounts)
+            assertEquals("the basket says the same", 100_000, controller.cart.total)
+        } finally {
+            DemoAmount.selected = DemoAmount.ONE_CZK
         }
     }
 

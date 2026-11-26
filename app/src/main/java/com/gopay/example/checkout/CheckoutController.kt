@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.gopay.example.DemoAmount
 import com.gopay.example.DemoChallenge
 import com.gopay.example.MerchantBackendSimulator
 import cz.gopay.sdk.GopaySDK
@@ -110,7 +111,11 @@ class CheckoutController internal constructor(private val services: CheckoutServ
         val isUnfinished: Boolean get() = isPending && !unread && message != null
     }
 
-    val cart = DemoCart.sample
+    /**
+     * The sample basket, with the discount worked out to the amount picked on the main menu, 1 Kč
+     * or 1 000 Kč, and always 1 Kč off the sandbox; see [DemoAmount].
+     */
+    val cart: DemoCart get() = DemoCart.sample.charging(DemoAmount.effective().minorUnits)
 
     var selectedMethod by mutableStateOf(Method.CARD)
     /** `null` follows the SDK/device default locale. */

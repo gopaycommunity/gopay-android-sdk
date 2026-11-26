@@ -284,13 +284,12 @@ fun SDKTestScreen() {
             )
             DemoButton("Create payment on \"server\"", enabled = !isBusy) {
                 run("Create payment") {
-                    // Amount is in minor units: 100 = 1 CZK.
-                    val created = MerchantBackendSimulator.createPayment(amount = 100, currency = "CZK")
+                    val created = MerchantBackendSimulator.createPayment(amount = DemoAmount.effective().minorUnits, currency = "CZK")
                     paymentId = created.paymentId
                     paymentSecret = created.paymentSecret
                     returnUrl = created.returnUrl
                     // The secret goes into the field below and nowhere else: a console is copied around.
-                    log("// merchant backend created a 1 CZK payment\npayment_id: ${created.paymentId}\npayment_secret: ${DemoRedaction.HIDDEN}, filled into the field below\nreturn_url: ${created.returnUrl}")
+                    log("// merchant backend created a payment of ${DemoAmount.effective().minorUnits} hellers\npayment_id: ${created.paymentId}\npayment_secret: ${DemoRedaction.HIDDEN}, filled into the field below\nreturn_url: ${created.returnUrl}")
                 }
             }
             LabeledField("payment_id", paymentId, enabled = !isBusy) { paymentId = it }

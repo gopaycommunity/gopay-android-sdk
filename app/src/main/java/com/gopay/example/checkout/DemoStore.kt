@@ -45,6 +45,9 @@ data class DemoCart(
 
     fun formatted(minorUnits: Int): String = formatted(minorUnits.toLong())
 
+    /** The same basket with the discount worked out so that it comes to [total] minor units. */
+    fun charging(total: Int): DemoCart = copy(discount = subtotal + shipping - total)
+
     companion object {
         val sample = DemoCart(
             items = listOf(

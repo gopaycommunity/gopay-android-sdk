@@ -120,6 +120,7 @@ fun MainMenuScreen() {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ChallengePreferencePicker()
+            PaymentAmountPicker()
             EnvironmentBadge()
             Text(
                 text = "Both surfaces talk to this gateway and share DemoConfig.",

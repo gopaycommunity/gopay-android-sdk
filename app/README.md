@@ -55,6 +55,16 @@ Gateway hosts: sandbox `https://gw.sandbox.gopay.com/gp-gw/api/4.0/`, production
 The badge is a read-only indicator. The environment is fixed for the whole run, so point the demo
 somewhere else by editing `local.properties` and launching again.
 
+Under it, on the main screen:
+
+- **3DS challenge on charge** picks the `challengePreference` every charge sends.
+- **Payment amount** picks what every payment of both surfaces charges: 1 Kč (default) or
+  1 000 Kč. The checkout's demo discount follows it. With 1 000 Kč and a card GoPay marks for a
+  challenge, `4111 1111 1111 1111` or `5443 2280 0024 0128` (12/28, 123), the sandbox can show the
+  3DS challenge; it may still let the payment through without one (see
+  [Testing on the sandbox](../README.md#testing-on-the-sandbox) in the SDK README). Only the
+  sandbox offers the choice; against production or a development gateway every payment is 1 Kč.
+
 `gopay.demo.clientSecret` is a merchant secret, used only by the simulated backend. A real app
 never carries one.
 
@@ -71,7 +81,8 @@ The screen is split into four numbered sections. Sections 3 and 4 appear once a 
 
 1. Tap **Developer sandbox** on the main screen.
 2. **1. Merchant backend (simulated)** — tap **Create payment on "server"**. Creates a 1 CZK
-   payment (amount `100`, in minor units) and fills in the `payment_id` / `payment_secret` fields
+   payment (amount `100`, in minor units), or a 1 000 Kč one when **Payment amount** on the main
+   screen says **1 000 Kč (3DS)**, and fills in the `payment_id` / `payment_secret` fields
    and `return_url`, the address the payment was created with, which 3DS verification watches for.
 3. **2. Payment session** — tap **Start session**. Auth happens eagerly, so bad credentials fail
    here. A "Session live: …" row with a **Close** button appears.

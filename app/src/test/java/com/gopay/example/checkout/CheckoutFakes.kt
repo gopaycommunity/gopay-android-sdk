@@ -34,6 +34,9 @@ internal class FakeCheckoutServices : CheckoutServices {
     /** The ids of the payments created, oldest first: `payment-1`, `payment-2`, … */
     val created = mutableListOf<String>()
 
+    /** The amount each payment was created for, in the same order. */
+    val amounts = mutableListOf<Int>()
+
     /** The session started for each payment, in the same order. */
     val sessions = mutableListOf<FakeSession>()
 
@@ -69,6 +72,7 @@ internal class FakeCheckoutServices : CheckoutServices {
         }
         val id = "payment-${created.size + 1}"
         created += id
+        amounts += amount
         return MerchantBackendSimulator.CreatedPayment(id, "secret-of-$id", "https://shop.example/return")
     }
 
