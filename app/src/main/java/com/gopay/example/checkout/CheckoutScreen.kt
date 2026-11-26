@@ -314,12 +314,13 @@ private fun PaymentMethods(model: CheckoutController) {
                     // The SDK's own component, themed to match the shop. Card data never leaves it:
                     // the form keeps it under CARD_FORM_ID and the pay button asks
                     // GopaySDK.submitCardForm(CARD_FORM_ID) for a JWE, not a PAN. The form shows
-                    // its own localized validation errors as the user types.
+                    // its own localized validation errors once the pay button was tapped, the
+                    // "required" of an empty field included, as the iOS checkout does.
                     key(model.locale) {
                         PaymentCardForm(
                             locale = model.locale,
                             theme = CheckoutTheme.cardForm,
-                            validation = PaymentCardFormValidationDisplay.LIVE,
+                            validation = PaymentCardFormValidationDisplay.ON_SUBMIT,
                             formId = CheckoutController.CARD_FORM_ID
                         )
                     }
