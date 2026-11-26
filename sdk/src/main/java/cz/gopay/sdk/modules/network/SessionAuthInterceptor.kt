@@ -89,8 +89,10 @@ internal class SessionAuthInterceptor(
     }
 
     /**
-     * Runs the suspending re-auth on [Dispatchers.IO] so the OkHttp dispatcher thread doesn't
-     * get pinned waiting for it. Single-flighted by the session's Mutex.
+     * Runs the suspending re-auth on [Dispatchers.IO] and waits for it on this OkHttp dispatcher
+     * thread. Single-flighted by the session's Mutex. The token request goes out through a client
+     * with a dispatcher of its own (see `NetworkManager.authApi`), so it never waits for a slot
+     * that the calls waiting here hold.
      */
     private fun reauthBlocking(): String = try {
         runBlocking(Dispatchers.IO) { tokenProvider.reauthenticate() }

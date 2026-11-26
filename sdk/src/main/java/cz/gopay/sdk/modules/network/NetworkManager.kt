@@ -1,5 +1,6 @@
 package cz.gopay.sdk.modules.network
 
+import androidx.annotation.VisibleForTesting
 import cz.gopay.sdk.config.GopayConfig
 import cz.gopay.sdk.config.NetworkConfig
 import cz.gopay.sdk.exception.GopayErrorCodes
@@ -7,6 +8,7 @@ import cz.gopay.sdk.exception.GopaySDKException
 import cz.gopay.sdk.telemetry.ApiCallTelemetryInterceptor
 import cz.gopay.sdk.telemetry.GwLoggerTelemetry
 import cz.gopay.sdk.util.SdkLog
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -25,7 +27,9 @@ import okhttp3.OkHttpClient
  */
 internal class NetworkManager(
     private val gopayConfig: GopayConfig,
-    private val telemetry: GwLoggerTelemetry? = null
+    private val telemetry: GwLoggerTelemetry? = null,
+    /** Answers every request in place of the network, as the last interceptor. Tests only. */
+    @VisibleForTesting private val transport: Interceptor? = null
 ) {
 
     private val baseUrl: String = gopayConfig.baseUrl.let { if (it.endsWith("/")) it else "$it/" }
@@ -48,19 +52,27 @@ internal class NetworkManager(
 
     /** [baseClient] with [auth], if any, then the telemetry interceptor last. */
     private fun apiClient(auth: Interceptor? = null): OkHttpClient {
-        if (auth == null && telemetryInterceptor == null) return baseClient
+        if (auth == null && telemetryInterceptor == null && transport == null) return baseClient
         return baseClient.newBuilder()
             .apply { auth?.let { addInterceptor(it) } }
             .apply { telemetryInterceptor?.let { addInterceptor(it) } }
+            .apply { transport?.let { addInterceptor(it) } }
             .build()
     }
 
     /**
      * Unauthenticated [AuthApi] used by PaymentSession to exchange `payment_id`/`payment_secret`
      * for a payment-scoped JWT.
+     *
+     * On a dispatcher of its own. A payment call whose token has expired renews it from inside
+     * [SessionAuthInterceptor], on the dispatcher thread it runs on, and waits there; with the
+     * dispatcher shared, five such calls fill OkHttp's five slots per host and the token request
+     * they wait for queues behind them for good.
      */
-    val authApi: AuthApi = NetworkModule.createRetrofit(apiClient(), baseUrl)
-        .create(AuthApi::class.java)
+    val authApi: AuthApi = NetworkModule.createRetrofit(
+        apiClient().newBuilder().dispatcher(Dispatcher()).build(),
+        baseUrl
+    ).create(AuthApi::class.java)
 
     /**
      * Builds a [PaymentApi] backed by an OkHttp client that attaches the JWT held by [provider].
