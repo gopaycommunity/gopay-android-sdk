@@ -345,9 +345,16 @@ class GopaySDK private constructor(config: GopayConfig) {
      * On success the form returns to its pristine state: the SDK's copy of the card is dropped
      * **and the visible fields are emptied**, so the user sees an empty card form and your own
      * UI should move on rather than wait for further input. A failed encryption leaves
-     * everything as the user typed it, since nothing has been authorized yet. A second call
+     * everything as the user typed it, since nothing has been authorized yet. A later call
      * for the same form therefore fails with [GopayErrorCodes.VALIDATION_CARD_FORM_EMPTY], as
      * an empty form does, until a new card is typed.
+     *
+     * One submit runs per form at a time. While this call or [submitCardFormWithMetadata] runs
+     * for a form, the form's fields take no edit, so the JWE is made from the card the user
+     * sees. A second call for the same form in that time does not encrypt again: it waits for
+     * the first and returns its JWE, or throws its error, which each call reports to
+     * `errorCallback` itself. [clearCardFormData] during a submit empties the form at once; the
+     * submit still finishes with the card it started with.
      *
      * Like [encryptCardData], every call fetches the public key afresh and dates the payload by
      * the gateway's clock. A call cancelled while the key is on its way ends with the
@@ -400,6 +407,11 @@ class GopaySDK private constructor(config: GopayConfig) {
      *
      * The call can take up to 3 seconds longer than [submitCardForm]. Keep the form and the pay
      * button disabled until it returns.
+     *
+     * One submit runs per form at a time, as [submitCardForm] says. This call joining a running
+     * [submitCardForm] gets its JWE and looks the metadata up itself, from the first eight digits
+     * of the card the JWE was made from; joining a running call of its own kind, it gets the
+     * same JWE and the same metadata.
      *
      * @param formId the form to read, the `formId` it was composed with. When null, the most
      *        recently active form.

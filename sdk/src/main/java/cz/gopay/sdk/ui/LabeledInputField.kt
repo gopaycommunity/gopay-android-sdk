@@ -12,6 +12,13 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -63,13 +70,15 @@ internal fun LabeledInputField(
     // the host theme draws dark is a caret nobody can see.
     val textColor = theme.resolvedInputTextColor()
 
+    val shown = rememberEditedValue(value)
+
     Column(modifier = modifier) {
         FieldLabel(theme = theme, label = config.label, minHeight = labelMinHeight)
         // The keyboard keeps nothing it learns from a card field, see NoPersonalizedLearning.
         NoPersonalizedLearning {
             BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
+                value = shown.value,
+                onValueChange = { shown.edit(it, onValueChange) },
                 keyboardOptions = config.keyboardOptions,
                 visualTransformation = config.visualTransformation,
                 modifier = config.textFieldModifier
@@ -223,3 +232,46 @@ private enum class SharedLabelSlot { LabelProbe, RowContent }
 
 private val LabelProbe = SharedLabelSlot.LabelProbe
 private val RowContent = SharedLabelSlot.RowContent
+
+/**
+ * What a field shows, the text the form holds with the caret and the selection of the last edit.
+ *
+ * Not the `String` overload of `BasicTextField`: it remembers the text of the last edit it passed
+ * on and passes on only an edit that differs from that one. An edit the form drops, every edit
+ * while a submit runs, would then leave the same edit made again, a second backspace at the same
+ * place, without effect until the text changed some other way. Here an edit is passed on whenever
+ * it differs from what the field shows, and a dropped one puts the field back as it was, the
+ * caret included.
+ */
+internal class EditedValue(private val text: () -> String) {
+    /** The last edit, as the user made it, and what the field showed before it. */
+    private var edited by mutableStateOf(TextFieldValue(text(), TextRange(text().length)))
+    private var before by mutableStateOf<TextFieldValue?>(null)
+
+    /** What the field shows now: the last edit when the form took it, else the form's text. */
+    val value: TextFieldValue
+        get() {
+            val current = text()
+            if (edited.text == current) return edited
+            // Dropped: back to what the field showed, caret and all.
+            before?.takeIf { it.text == current }?.let { return it }
+            // The form filtered the edit or replaced the text, emptying the form above all.
+            return TextFieldValue(current, TextRange(minOf(edited.selection.end, current.length)))
+        }
+
+    /** A new edit: passed on when its text differs from what the field shows. */
+    fun edit(new: TextFieldValue, onValueChange: (String) -> Unit) {
+        val shownNow = value
+        before = shownNow
+        edited = new
+        if (new.text != shownNow.text) onValueChange(new.text)
+    }
+}
+
+/** An [EditedValue] for a field whose text the form holds as [value]. */
+@Composable
+internal fun rememberEditedValue(value: String): EditedValue {
+    val current by rememberUpdatedState(value)
+    return remember { EditedValue { current } }
+}
+

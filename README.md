@@ -683,6 +683,19 @@ JWE unused, so keep it until the charge is through: it can be charged again unti
 user confirm the card again. A rotation keeps a half-typed card, see
 [Rotation and process death](#rotation-and-process-death).
 
+**One submit per form at a time.** While `submitCardForm()` or `submitCardFormWithMetadata()`
+runs for a form, the form's fields are read-only, so the JWE is made from the card the user
+sees. A second call for the same form in that time does not encrypt again: it waits for the
+first and gets its result, the same JWE or the same error. A `submitCardFormWithMetadata()` that
+joins a running `submitCardForm()` gets that JWE and looks up the card's metadata itself; a
+`submitCardForm()` that joins a running `submitCardFormWithMetadata()` gets the JWE alone. Each
+call reports its own error to `errorCallback`. A double tap on the pay button therefore gives
+one JWE and one charge, but keep the button disabled while the call runs anyway, so the user
+sees that it does. `clearCardFormData()` during a submit empties the form at once; the submit
+still finishes with the card it started with.
+A call without a `formId` after such a clear does not join the running submit: the emptied
+form is no longer the one it picks, so it gets `VALIDATION_008` or reads another form.
+
 `validation` decides whether the form shows its own localized validation errors beneath the
 fields, from the resolved locale strings: `HIDDEN` (the default, and the only behaviour before
 2.2) shows none and leaves display to you; `LIVE` shows a field's error once the user is done with

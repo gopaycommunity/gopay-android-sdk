@@ -5,11 +5,13 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.VisibleForTesting
+import cz.gopay.sdk.model.CardMetadata
 import cz.gopay.sdk.model.GopayCardData
 import cz.gopay.sdk.telemetry.CardFormProgress
 import cz.gopay.sdk.telemetry.CardFormSteps
 import cz.gopay.sdk.ui.utils.CardValidator
 import cz.gopay.sdk.util.SdkLog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -95,6 +97,54 @@ internal data class CardFormFlags(
 
 /** What a form parked for the form that comes back after a configuration change. */
 internal data class ParkedForm(val data: CardFormData, val flags: CardFormFlags)
+
+/**
+ * A submit running for a form: what a second submit for the same form waits for instead of
+ * encrypting again. It keeps the first eight digits of the card, for a second call that wants the
+ * card's metadata, and never the card.
+ *
+ * @param bin the first eight digits of the card the JWE is made from.
+ * @param withMetadata whether the running submit looks the metadata up itself.
+ */
+internal class RunningSubmit(val bin: String, val withMetadata: Boolean) {
+    /** How the running submit ended; completed once, after it has left the store. */
+    val outcome = CompletableDeferred<SubmitOutcome>()
+}
+
+/** How a [RunningSubmit] ended, as a second call for the same form takes it. */
+internal sealed class SubmitOutcome {
+    /** The JWE exists; [metadata] is what the running submit looked up, if it did. */
+    class Encrypted(val jwe: String, val metadata: CardMetadata?) : SubmitOutcome()
+
+    /** The encryption failed with [error], which the second call throws too. */
+    class Failed(val error: Throwable) : SubmitOutcome()
+
+    /** The running submit was cancelled and left the card in the form: start over. */
+    object Abandoned : SubmitOutcome()
+}
+
+/** What [CardFormStore.claimSubmit] decided, in one step under the store's lock. */
+internal sealed class SubmitClaim {
+    /**
+     * This call submits [card] of the form [formId], which it found holding [data]; the form
+     * takes no edit until [CardFormStore.endSubmit].
+     */
+    class Claimed(
+        val formId: String,
+        val data: CardFormData,
+        val running: RunningSubmit,
+        val card: GopayCardData
+    ) : SubmitClaim()
+
+    /** A submit runs for the form already: wait for it. */
+    class Join(val running: RunningSubmit) : SubmitClaim()
+
+    /**
+     * The form [formId], null when none is on screen, holds no card that passes, [data] as it
+     * is; nothing was claimed.
+     */
+    class Refused(val formId: String?, val data: CardFormData?) : SubmitClaim()
+}
 
 /**
  * What a live [PaymentCardForm] lets the store do to it. Both run on the main thread.
@@ -184,6 +234,9 @@ internal object CardFormStore {
     /** How long a parked card waits for its form once the recreated screen is up. */
     const val PARK_TIMEOUT_MS = 10_000L
 
+    /** The digits of the card a running submit keeps, the ones a metadata lookup sends. */
+    private const val BIN_LENGTH = 8
+
     @VisibleForTesting
     var timer: Timer = MainTimer
 
@@ -194,6 +247,9 @@ internal object CardFormStore {
     /** Per id, the forms registered under it in the order they came; the last one is heard. */
     private val registrations = HashMap<String, MutableList<Registration>>()
     private val parked = HashMap<String, ParkedCard>()
+
+    /** The submit running for each form, by form id. */
+    private val running = HashMap<String, RunningSubmit>()
 
     /**
      * The ids a replaced form was warned about syncing under, once each, until a form registers
@@ -296,6 +352,39 @@ internal object CardFormStore {
         if (id == null) return@synchronized null to null
         id to data[id]
     }
+
+    /**
+     * Claims the form [formId], the most recently active one when null, for a submit, in one
+     * step with the check whether one runs for it already: the card it holds now, when that
+     * passes, is the one the JWE is made from, and the form takes no edit until [endSubmit].
+     * [withMetadata] says what the claiming call is.
+     */
+    fun claimSubmit(formId: String?, withMetadata: Boolean): SubmitClaim = synchronized(lock) {
+        val id: String = formId ?: data.keys.lastOrNull() ?: return@synchronized SubmitClaim.Refused(null, null)
+        running[id]?.let { return@synchronized SubmitClaim.Join(it) }
+        val current = data[id]
+        val card = current?.takeUnless { it.isEmpty }?.takeIf { it.isValid }?.toCardData()
+            ?: return@synchronized SubmitClaim.Refused(id, current)
+        val submit = RunningSubmit(card.cardPan.take(BIN_LENGTH), withMetadata)
+        running[id] = submit
+        SubmitClaim.Claimed(id, current, submit, card)
+    }
+
+    /**
+     * The submit [submit] of [formId] ended, however it did: the form takes edits again and a new
+     * submit runs anew. Before its outcome is handed to whoever waits, so one that has to start
+     * over finds nothing running.
+     */
+    fun endSubmit(formId: String, submit: RunningSubmit) = synchronized(lock) {
+        if (running[formId] === submit) running.remove(formId)
+    }
+
+    /**
+     * Whether the form [formId] takes an edit: not while a submit runs for it, so the JWE is made
+     * from the card the user sees. The fields keep the focus and the keyboard, the edit is
+     * dropped.
+     */
+    fun acceptsEdits(formId: String): Boolean = synchronized(lock) { formId !in running }
 
     /** The card form steps of the form registered under [formId], null when none is. */
     fun steps(formId: String?): CardFormSteps? =

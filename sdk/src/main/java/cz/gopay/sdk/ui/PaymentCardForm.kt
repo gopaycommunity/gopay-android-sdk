@@ -82,8 +82,10 @@ data class PaymentFormInputs(
  *
  * Submitting: the form keeps the SDK's copy of its fields under [formId], and
  * [GopaySDK.submitCardForm] encrypts that copy into the JWE, the model the iOS card form
- * uses. After a successful submit the SDK's copy is dropped **and the visible fields are
- * emptied**, so the card does not outlive the JWE made from it; a failed encryption leaves
+ * uses. While a submit runs for the form, its fields keep the focus and the keyboard but take
+ * no edit, so the JWE is made from the card the user sees. After a successful submit the SDK's
+ * copy is dropped **and the visible fields are emptied**, so the card does not outlive the JWE
+ * made from it; a failed encryption leaves
  * everything as the user typed it, since nothing has been authorized yet. The copy also goes
  * when the form leaves the composition, and on demand through [GopaySDK.clearCardFormData].
  *
@@ -408,6 +410,8 @@ fun PaymentCardForm(
         LabeledInputField(
             value = cardNumberDigits,
             onValueChange = { newValue ->
+                // While a submit runs the fields keep the card the JWE is made from.
+                if (!CardFormStore.acceptsEdits(resolvedFormId)) return@LabeledInputField
                 val validated = CardNumberInputValidator.validateInput(newValue)
                 cardNumberDigits = validated
                 cardNumberEdited = true
@@ -456,6 +460,7 @@ fun PaymentCardForm(
                 LabeledInputField(
                     value = expirationDateDigits,
                     onValueChange = { newValue ->
+                        if (!CardFormStore.acceptsEdits(resolvedFormId)) return@LabeledInputField
                         val validated = ExpiryEntry.digits(newValue)
                         expirationDateDigits = validated
                         expirationEdited = true
@@ -493,6 +498,7 @@ fun PaymentCardForm(
                 LabeledInputField(
                     value = cvv,
                     onValueChange = { newValue ->
+                        if (!CardFormStore.acceptsEdits(resolvedFormId)) return@LabeledInputField
                         val validated = CvvValidator.validateInput(newValue, cvv)
                         cvv = validated
                         cvvEdited = true
