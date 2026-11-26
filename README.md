@@ -841,11 +841,13 @@ WebView, from the screen in front, and suspends; with no screen in front it wait
 there. The ACS comes back to the address once the user has answered. Without a usable one (null,
 blank, or not an `http(s)` address with a host) the SDK waits for `GopaySDK.chargeReturnUrl` instead, and then the payment has to
 have been created with that address. The return URL should carry no fragment (`#…`): what the
-gateway appends lands in front of it, and the address no longer matches. The call has three ends,
-not two:
+gateway appends lands in front of it, and the address no longer matches. The challenge ends when
+the WebView navigates to your `return_url` or to an address that continues it with `/`, `?`, `#`
+or `&`; `https://shop.example/ret` is not matched by `https://shop.example/return`. The call has
+three ends, not two:
 
-- **Answered** — the ACS navigates to an address starting with the return URL, which the
-  WebView intercepts without loading, and the call returns normally. Read the outcome with
+- **Answered** — the ACS navigates to the return URL, which the WebView intercepts without
+  loading, and the call returns normally. Read the outcome with
   `getChargeState()` until it is final (see [Reading the result](#reading-the-result)); the SDK
   does not decide whether the payment went through.
 - **Closed** — the screen closed before the challenge returned, which throws `GopaySDKException`

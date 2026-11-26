@@ -84,11 +84,11 @@ internal object PaymentVerificationPolicy {
             ?: GopaySDK.chargeReturnUrl
 
     /**
-     * @param url the navigation as a string. A navigation that starts with the completion URL
-     *        (see [completionUrlFor]) is the ACS coming back, whatever the gateway appended to
-     *        it, and is answered before the scheme is looked at: the return URL is an `https`
-     *        address, and letting it reach the web branch would load it as a page of the
-     *        challenge. The same prefix test as on iOS.
+     * @param url the navigation as a string. A navigation that is the completion URL (see
+     *        [completionUrlFor]) or continues it (see [continuesCompletionUrl]) is the ACS coming
+     *        back, whatever the gateway appended to it, and is answered before the scheme is
+     *        looked at: the return URL is an `https` address, and letting it reach the web branch
+     *        would load it as a page of the challenge. The same test as on iOS.
      * @param scheme the navigation's scheme as the WebView parsed it, or null when it has none.
      * @param isForMainFrame gates the hand-off. Leaving another application out of a challenge
      *        is the page navigating itself away, which only the main frame does; an iframe the
@@ -105,10 +105,28 @@ internal object PaymentVerificationPolicy {
         isForMainFrame: Boolean,
         returnUrl: String? = null
     ): Navigation = when {
-        url.startsWith(completionUrlFor(returnUrl)) -> Navigation.COMPLETE
+        continuesCompletionUrl(url, completionUrlFor(returnUrl)) -> Navigation.COMPLETE
         scheme?.lowercase() in WEB_SCHEMES -> Navigation.LOAD
         !isForMainFrame -> Navigation.LOAD
         else -> Navigation.HAND_OFF
+    }
+
+    /** What may follow the completion URL in a navigation that answers the challenge. */
+    private const val COMPLETION_BOUNDARIES = "/?#&"
+
+    /**
+     * Whether [url] is [completionUrl] or continues it across a boundary: the address ends there,
+     * or goes on with `/`, `?`, `#` or `&`. A completion URL that ends in `/`, `?` or `&` itself
+     * takes anything after it. `https://shop.example/ret` is answered by `/ret`, `/ret?x=1`,
+     * `/ret/done` or `/ret#a`, never by `/retX`, `/ret-old` or `/return`, which are other pages
+     * that only happen to start the same. The same rule as on iOS.
+     */
+    @VisibleForTesting
+    internal fun continuesCompletionUrl(url: String, completionUrl: String): Boolean = when {
+        !url.startsWith(completionUrl) -> false
+        url.length == completionUrl.length -> true
+        completionUrl.last() in "/?&" -> true
+        else -> url[completionUrl.length] in COMPLETION_BOUNDARIES
     }
 
     /**

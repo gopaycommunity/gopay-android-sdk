@@ -227,6 +227,44 @@ class PaymentVerificationPolicyTest {
     }
 
     @Test
+    fun `the return URL is matched up to a boundary, not as a bare prefix`() {
+        val ret = "https://shop.example/ret"
+        for (answered in listOf(ret, "$ret?x=1", "$ret/done", "$ret#a", "$ret&state=1")) {
+            assertEquals(
+                answered,
+                Navigation.COMPLETE,
+                PaymentVerificationPolicy.navigationFor(answered, "https", isForMainFrame = true, returnUrl = ret)
+            )
+        }
+        for (otherPage in listOf("${ret}X", "$ret-old", "https://shop.example/return", "${ret}2?x=1")) {
+            assertEquals(
+                otherPage,
+                Navigation.LOAD,
+                PaymentVerificationPolicy.navigationFor(otherPage, "https", isForMainFrame = true, returnUrl = ret)
+            )
+        }
+    }
+
+    @Test
+    fun `a return URL ending in a separator takes anything after it`() {
+        fun continues(url: String, completion: String) =
+            PaymentVerificationPolicy.continuesCompletionUrl("https://shop.example$url", "https://shop.example$completion")
+        assertTrue(continues("/ret/x", "/ret/"))
+        assertTrue(continues("/ret?a=1", "/ret?"))
+        assertTrue(continues("/ret?a=1&b=2", "/ret?a=1&"))
+        assertFalse(continues("/re", "/ret"))
+        // The address the SDK watches for without a usable return URL follows the same rule.
+        assertEquals(
+            Navigation.LOAD,
+            PaymentVerificationPolicy.navigationFor(GopaySDK.chargeReturnUrl + "ed", "https", isForMainFrame = true)
+        )
+        assertEquals(
+            Navigation.COMPLETE,
+            PaymentVerificationPolicy.navigationFor(GopaySDK.chargeReturnUrl + "?id=1", "https", isForMainFrame = true)
+        )
+    }
+
+    @Test
     fun `an international host is matched in the punycode the WebView reports`() {
         assertEquals(
             "https://obchod.xn--z-cia/r",

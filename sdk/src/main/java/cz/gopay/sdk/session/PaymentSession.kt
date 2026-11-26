@@ -837,7 +837,8 @@ class PaymentSession internal constructor(
      *        `callback.return_url`; the app gets it from its backend together with `payment_id`
      *        and `payment_secret`. GoPay is removing `return_url` from the charge response, so do
      *        not rely on it there. The challenge counts as answered once the WebView navigates to
-     *        an address starting with it. When it is null, blank or not an `http(s)` address with a host, the SDK
+     *        it or to an address that continues it with `/`, `?`, `#` or `&`. When it is null,
+     *        blank or not an `http(s)` address with a host, the SDK
      *        waits for [cz.gopay.sdk.GopaySDK.chargeReturnUrl] instead, and then the payment
      *        has to have been created with that address. It should carry no fragment (`#…`):
      *        what the gateway appends lands in front of it, and the address no longer matches.

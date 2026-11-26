@@ -501,8 +501,9 @@ class GopaySDK private constructor(config: GopayConfig) {
          * with as `callback.return_url`, which the app gets from its backend, not from the charge
          * response. Only without a usable one does it wait for this address instead, and then
          * your backend has to pass it as the payment's `callback.return_url`; the gateway
-         * accepts only an absolute `http(s)` address there. The 3DS WebView intercepts any
-         * navigation that starts with the address it watches for and never loads it.
+         * accepts only an absolute `http(s)` address there. The 3DS WebView intercepts a
+         * navigation to the address it watches for, or to one that continues it with `/`, `?`,
+         * `#` or `&`, and never loads it.
          * `GopaySDK.chargeReturnUrl` on iOS is the same address.
          */
         const val chargeReturnUrl: String = "https://gopay.com/sdk/charge-return"
