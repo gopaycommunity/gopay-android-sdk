@@ -845,7 +845,8 @@ not two:
   `getChargeState()` until it is final (see [Reading the result](#reading-the-result)); the SDK
   does not decide whether the payment went through.
 - **Closed** — the screen closed before the challenge returned, which throws `GopaySDKException`
-  with `PAYMENT_CANCELLED` (`PAYMENT_011`), whether the user backed out or swiped the task away.
+  with `PAYMENT_CANCELLED` (`PAYMENT_011`), whether the user tapped the close button in the
+  screen's top bar, backed out or swiped the task away.
   The user may have answered the challenge first, so read the charge before offering to pay
   again; the next verification can start right away.
 - **Unreachable** — the challenge never reached the user, so there was nothing for them to

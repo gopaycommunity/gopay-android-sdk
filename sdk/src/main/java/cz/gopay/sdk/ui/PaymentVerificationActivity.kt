@@ -7,19 +7,23 @@ import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
+import android.view.Window
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Toolbar
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import cz.gopay.sdk.R
 import cz.gopay.sdk.util.SdkLog
 
 internal class PaymentVerificationActivity : ComponentActivity() {
@@ -37,6 +41,9 @@ internal class PaymentVerificationActivity : ComponentActivity() {
 
     /** The view behind the system bars, painted by [applySystemBars]. */
     private var container: View? = null
+
+    /** The bar with the close button, whose icon [applySystemBars] tints for the night mode. */
+    private var toolbar: Toolbar? = null
 
     /** Set once the challenge has actually drawn; see [reportLoadFailure]. */
     private var hasRenderedChallenge = false
@@ -123,6 +130,9 @@ internal class PaymentVerificationActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The screen brings its own bar with the close button. A host whose theme is a framework
+        // one with an action bar would add the window's title bar above it: two bars.
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
         // Edge to edge on every version, not only where the host's targetSdk forces it (35 and up
         // on Android 15), so the challenge lays out the same everywhere; the insets below keep it
@@ -246,7 +256,7 @@ internal class PaymentVerificationActivity : ComponentActivity() {
             loadUrl(redirectUrl)
         }
 
-        val container = FrameLayout(this).apply {
+        val page = FrameLayout(this).apply {
             addView(webView, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -257,6 +267,23 @@ internal class PaymentVerificationActivity : ComponentActivity() {
             ).apply {
                 gravity = android.view.Gravity.CENTER
             })
+        }
+
+        // A visible way out, the counterpart of the Cancel button on the iOS screen. The platform's
+        // own toolbar with a close button, read out as the system's localized "Cancel"; it does
+        // what Back does.
+        val toolbar = Toolbar(this).apply {
+            navigationContentDescription = getString(android.R.string.cancel)
+            setNavigationOnClickListener { cancelByUser() }
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(toolbar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(page, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
 
         // Edge to edge, the window no longer shrinks for the system bars or the keyboard, so the
@@ -273,14 +300,18 @@ internal class PaymentVerificationActivity : ComponentActivity() {
 
         setContentView(container)
         this.container = container
+        this.toolbar = toolbar
         applySystemBars()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                PaymentVerificationBridge.cancel(owner)
-                finish()
-            }
+            override fun handleOnBackPressed() = cancelByUser()
         })
+    }
+
+    /** The user closed the challenge, with Back or the close button: reported as a dismissal. */
+    private fun cancelByUser() {
+        PaymentVerificationBridge.cancel(owner)
+        finish()
     }
 
     /**
@@ -308,6 +339,8 @@ internal class PaymentVerificationActivity : ComponentActivity() {
             else -> Color.WHITE
         }
         container.setBackgroundColor(background)
+        // Loaded again on every pass, so the icon takes the tint of the mode the screen is in now.
+        toolbar?.setNavigationIcon(R.drawable.gopay_sdk_ic_close)
         val lightBackground = ColorUtils.calculateLuminance(background) > 0.5
 
         window.statusBarColor = Color.TRANSPARENT
@@ -327,7 +360,7 @@ internal class PaymentVerificationActivity : ComponentActivity() {
 
     /**
      * `uiMode` is among the activity's `configChanges`, so a switch to or from dark mode lands here
-     * rather than recreating the challenge, and the bars are worked out again.
+     * rather than recreating the challenge, and the bars and the close button are worked out again.
      */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
