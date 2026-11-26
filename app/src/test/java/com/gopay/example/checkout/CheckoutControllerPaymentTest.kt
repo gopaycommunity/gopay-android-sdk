@@ -1,6 +1,8 @@
 package com.gopay.example.checkout
 
+import com.gopay.example.DemoChallenge
 import cz.gopay.sdk.exception.GopayErrorCodes
+import cz.gopay.sdk.model.ChallengePreference
 import cz.gopay.sdk.model.ChargeState
 import cz.gopay.sdk.model.PaymentOutcome
 import cz.gopay.sdk.model.PaymentState
@@ -112,6 +114,26 @@ class CheckoutControllerPaymentTest {
         assertEquals("payment-1", controller.outcome?.paymentId)
         assertEquals("the return URL is the payment's own", "https://shop.example/return", session.awaitOptions?.returnUrl)
         assertFalse(session.closed)
+    }
+
+    @Test
+    fun `a card charge sends the challenge preference picked in the demo`() = runTest {
+        try {
+            controller.open()
+            controller.select(CheckoutController.Method.CARD)
+            controller.pay()
+            // A paid payment is replaced by a new one, so the second charge is on its session.
+            DemoChallenge.preference = ChallengePreference.CHALLENGE_PREFERRED
+            controller.select(CheckoutController.Method.SAVED_CARD)
+            controller.pay()
+
+            assertEquals(
+                listOf(ChallengePreference.AUTO, ChallengePreference.CHALLENGE_PREFERRED),
+                services.sessions.flatMap { it.challengePreferences }
+            )
+        } finally {
+            DemoChallenge.preference = ChallengePreference.AUTO
+        }
     }
 
     @Test

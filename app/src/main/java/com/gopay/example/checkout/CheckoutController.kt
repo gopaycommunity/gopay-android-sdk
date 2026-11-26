@@ -4,12 +4,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.gopay.example.DemoChallenge
 import com.gopay.example.MerchantBackendSimulator
 import cz.gopay.sdk.GopaySDK
 import cz.gopay.sdk.exception.GopayErrorCodes
 import cz.gopay.sdk.exception.GopaySDKException
 import cz.gopay.sdk.model.GopayCardData
-import cz.gopay.sdk.model.ChallengePreference
 import cz.gopay.sdk.model.ChargePaymentResponse
 import cz.gopay.sdk.model.ChargeState
 import cz.gopay.sdk.model.PaymentOutcome
@@ -367,7 +367,7 @@ class CheckoutController internal constructor(private val services: CheckoutServ
         runCharge(current) {
             current.chargeWithEncryptedCard(
                 payload = jwe,
-                challengePreference = ChallengePreference.AUTO
+                challengePreference = DemoChallenge.preference
             )
         }
     }
@@ -395,7 +395,7 @@ class CheckoutController internal constructor(private val services: CheckoutServ
         runCharge(current) {
             current.chargeWithCardToken(
                 cardToken = token,
-                challengePreference = ChallengePreference.AUTO
+                challengePreference = DemoChallenge.preference
             )
         }
     }

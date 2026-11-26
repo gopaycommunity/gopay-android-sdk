@@ -97,6 +97,9 @@ internal class FakeSession(override val paymentId: String) : PaymentSessionApi {
 
     /** The calls made, by name, in order. */
     val calls = mutableListOf<String>()
+
+    /** The challengePreference each charge sent, in order. */
+    val challengePreferences = mutableListOf<ChallengePreference?>()
     var closed = false
 
     /** The answer to any of the three charge calls. */
@@ -145,11 +148,17 @@ internal class FakeSession(override val paymentId: String) : PaymentSessionApi {
 
     override suspend fun chargeWithCardToken(
         cardToken: String, browserData: BrowserData?, challengePreference: ChallengePreference?, activity: Activity?
-    ): ChargePaymentResponse = record("chargeWithCardToken").let { chargeAnswer() }
+    ): ChargePaymentResponse = record("chargeWithCardToken").let {
+        challengePreferences += challengePreference
+        chargeAnswer()
+    }
 
     override suspend fun chargeWithEncryptedCard(
         payload: String, browserData: BrowserData?, challengePreference: ChallengePreference?, activity: Activity?
-    ): ChargePaymentResponse = record("chargeWithEncryptedCard").let { chargeAnswer() }
+    ): ChargePaymentResponse = record("chargeWithEncryptedCard").let {
+        challengePreferences += challengePreference
+        chargeAnswer()
+    }
 
     override fun close() {
         calls += "close"

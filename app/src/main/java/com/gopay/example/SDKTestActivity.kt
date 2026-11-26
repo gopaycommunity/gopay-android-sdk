@@ -51,7 +51,6 @@ import cz.gopay.sdk.exception.GopaySDKException
 import cz.gopay.sdk.locales.GopayLocales
 import cz.gopay.sdk.model.BrowserData
 import cz.gopay.sdk.model.GopayCardData
-import cz.gopay.sdk.model.ChallengePreference
 import cz.gopay.sdk.model.ChargePaymentResponse
 import cz.gopay.sdk.model.ChargeState
 import cz.gopay.sdk.model.deviceDefault
@@ -404,7 +403,7 @@ fun SDKTestScreen() {
                             s.chargeWithCardToken(
                                 cardToken = cardToken.trim(),
                                 browserData = browserDataForCharge(s),
-                                challengePreference = ChallengePreference.AUTO
+                                challengePreference = DemoChallenge.preference
                             )
                         }
                     }
@@ -530,7 +529,7 @@ fun SDKTestScreen() {
                             s.chargeWithEncryptedCard(
                                 payload = jwe.trim(),
                                 browserData = browserDataForCharge(s),
-                                challengePreference = ChallengePreference.AUTO
+                                challengePreference = DemoChallenge.preference
                             )
                         }
                     }

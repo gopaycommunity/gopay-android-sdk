@@ -119,6 +119,7 @@ fun MainMenuScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            ChallengePreferencePicker()
             EnvironmentBadge()
             Text(
                 text = "Both surfaces talk to this gateway and share DemoConfig.",
