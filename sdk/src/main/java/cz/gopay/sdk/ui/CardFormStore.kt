@@ -104,11 +104,14 @@ internal data class ParkedForm(val data: CardFormData, val flags: CardFormFlags)
  *        shows its errors.
  * @param steps the form's card form steps, which a submit reports to; kept here beside the
  *        form's data and dropped with it when the form leaves.
+ * @param reinstated tells a form that is the registered one again, because the newer form under
+ *        its id left, to sync what it shows and report its validity; see [CardFormStore.reinstate].
  */
 internal class CardFormHandlers(
     val reset: () -> Unit,
     val submitAttempted: () -> Unit,
-    val steps: CardFormSteps? = null
+    val steps: CardFormSteps? = null,
+    val reinstated: () -> Unit = {}
 )
 
 /**
@@ -122,12 +125,13 @@ internal class CardFormHandlers(
  * `GopaySDK.initialize` being called again, and syncing must not need an initialized SDK at
  * all, since `submitCardForm` is the call that throws `CONFIG_001` for that.
  *
- * Two forms can hold the same id for a moment, a screen transition composing the new one before
- * the old one leaves, so a registration names its owner, the composition that made it. The copy
- * belongs to the registered form: a form leaving takes only its own registration with it, and a
- * form that lost its registration to a newer one under the same id syncs nothing more, so it
- * leaves nothing behind when it goes and never becomes the form a submit without an id reads.
- * The iOS `GopaySDK` keeps the same rule.
+ * Two forms can hold the same id, a screen transition composing the new one before the old one
+ * leaves or a sheet over a screen with a form, so a registration names its owner, the composition
+ * that made it, and the registrations under an id are kept in the order they came. The copy
+ * belongs to the registered form, the latest: a form covered by a newer one under the same id
+ * syncs nothing, so it leaves nothing behind when it goes and is not the form a submit without an
+ * id reads. When the registered form leaves, the one under it is the registered form again and,
+ * once [reinstate] tells it, syncs what it shows. The iOS `GopaySDK` keeps the same rule.
  *
  * A configuration change, a rotation above all, recreates the activity and with it the form;
  * the card would be lost with the composition. So a form leaving while its activity is being
@@ -147,6 +151,9 @@ internal class CardFormHandlers(
 internal object CardFormStore {
 
     private class Registration(val owner: Any, val handlers: CardFormHandlers)
+
+    /** The registration a form under [formId] acts through: the latest one. Under [lock]. */
+    private fun registered(formId: String): Registration? = registrations[formId]?.lastOrNull()
 
     /**
      * The screen a card was typed on: an activity is identified by its class and task, the only
@@ -184,7 +191,8 @@ internal object CardFormStore {
 
     /** In order of last sync: the last entry is the form a submit without an id reads. */
     private val data = LinkedHashMap<String, CardFormData>()
-    private val registrations = HashMap<String, Registration>()
+    /** Per id, the forms registered under it in the order they came; the last one is heard. */
+    private val registrations = HashMap<String, MutableList<Registration>>()
     private val parked = HashMap<String, ParkedCard>()
 
     /**
@@ -209,7 +217,7 @@ internal object CardFormStore {
      * [owner] is heard: an edit in a form that lost its registration goes nowhere.
      */
     fun update(formId: String, owner: Any, formData: CardFormData) = synchronized(lock) {
-        if (registrations[formId]?.owner !== owner) {
+        if (registered(formId)?.owner !== owner) {
             // Once per id: the replaced form syncs on every keystroke, and the integrator needs to
             // hear it once, because the form otherwise goes quiet without a visible error.
             if (warnedUnregisteredSyncs.add(formId)) {
@@ -226,30 +234,57 @@ internal object CardFormStore {
 
     /**
      * Registers how to reach a form that is on screen, for the composition [owner] that made it.
-     * A later registration under the same id replaces an earlier one.
+     * A later registration under the same id covers an earlier one, which comes back when the
+     * later one leaves.
      */
     fun register(formId: String, owner: Any, formHandlers: CardFormHandlers) = synchronized(lock) {
-        registrations[formId] = Registration(owner, formHandlers)
+        val stack = registrations.getOrPut(formId) { mutableListOf() }
+        stack.removeAll { it.owner === owner }
+        stack.add(Registration(owner, formHandlers))
         warnedUnregisteredSyncs.remove(formId)
     }
 
     /**
-     * Forgets a form that is leaving the screen, its data included, unless another composition
-     * has registered under the same id since: then the data is that form's and stays. The form
-     * empties its own fields; nothing is called back into it.
+     * Forgets a form that is leaving the screen. The registered form takes its data with it, and
+     * the form under it, if one is still on screen under the same id, is the registered form from
+     * here on: call [reinstate] once the leaving form has said what it has to. A covered form
+     * leaves the data to the form that covers it. The form empties its own fields; nothing is
+     * called back into it here.
      *
      * @return whether [owner] was the form registered under [formId].
      */
     fun unregister(formId: String, owner: Any): Boolean = synchronized(lock) {
-        if (registrations[formId]?.owner !== owner) return@synchronized false
-        registrations.remove(formId)
-        data.remove(formId)
-        true
+        val stack = registrations[formId] ?: return@synchronized false
+        val wasRegistered = stack.lastOrNull()?.owner === owner
+        stack.removeAll { it.owner === owner }
+        if (stack.isEmpty()) registrations.remove(formId)
+        if (wasRegistered) data.remove(formId)
+        wasRegistered
+    }
+
+    /**
+     * Tells the form registered under [formId], after the newer one there left, that it is heard
+     * again: it syncs what it shows and reports its validity. On the main thread, from the
+     * departure of the form that left. Nothing when no form is left under the id.
+     */
+    fun reinstate(formId: String) {
+        val handler = synchronized(lock) { registered(formId)?.handlers?.reinstated } ?: return
+        handler()
+    }
+
+    /**
+     * [reinstate] on the main thread's next turn rather than at once: forms that leave together,
+     * a screen with two forms under one id closing, are all gone by then, so none is told it is
+     * read again only to leave the moment after. A main thread handler rather than the view's
+     * own, which never runs for a form in a window that has just closed.
+     */
+    fun reinstateLater(formId: String) {
+        timer.schedule(0) { reinstate(formId) }
     }
 
     /** Whether [owner] is the form registered under [formId], the one whose card the SDK holds. */
     fun isRegistered(formId: String, owner: Any): Boolean =
-        synchronized(lock) { registrations[formId]?.owner === owner }
+        synchronized(lock) { registered(formId)?.owner === owner }
 
     /**
      * The form a submit reads: [formId] when given, else the most recently active form, the one
@@ -264,18 +299,19 @@ internal object CardFormStore {
 
     /** The card form steps of the form registered under [formId], null when none is. */
     fun steps(formId: String?): CardFormSteps? =
-        synchronized(lock) { formId?.let { registrations[it]?.handlers?.steps } }
+        synchronized(lock) { formId?.let { registered(it)?.handlers?.steps } }
 
     /** Tells the form with [formId] that a submit ran, for [PaymentCardFormValidationDisplay.ON_SUBMIT]. */
     fun submitAttempted(formId: String?) {
-        val handler = synchronized(lock) { formId?.let { registrations[it]?.handlers?.submitAttempted } }
+        val handler = synchronized(lock) { formId?.let { registered(it)?.handlers?.submitAttempted } }
         if (handler != null) handlerScope.launch(Dispatchers.Main.immediate) { handler() }
     }
 
     /**
      * Drops the stored data of [formId], or of every form when null, a card parked for a
      * recreated activity included, and empties the visible fields of each form concerned through
-     * its reset handler, on the main thread. The data is dropped again right before the resets
+     * its reset handler, on the main thread, a form covered by a newer one under the same id
+     * included: none of them keeps the card. The data is dropped again right before the resets
      * run: a keystroke between the call and the hop to the main thread would otherwise sync the
      * old card back in behind the reset.
      */
@@ -287,7 +323,7 @@ internal object CardFormStore {
             // it must not come back on screen after the JWE.
             if (formId != null) parked.remove(formId) else parked.clear()
             parkedChanged()
-            ids to ids.mapNotNull { registrations[it]?.handlers?.reset }
+            ids to ids.flatMap { id -> registrations[id].orEmpty().map { it.handlers.reset } }
         }
         if (resets.isEmpty()) return
         handlerScope.launch(Dispatchers.Main.immediate) {
@@ -310,7 +346,7 @@ internal object CardFormStore {
     fun park(formId: String, owner: Any, form: ParkedForm, screen: Screen, application: Application) {
         if (form.data.isEmpty) return
         synchronized(lock) {
-            if (registrations[formId]?.owner !== owner || data[formId] == null) return
+            if (registered(formId)?.owner !== owner || data[formId] == null) return
             parked[formId] = ParkedCard(form, screen)
             // The SDK's one registration of lifecycle callbacks; see ActivityWatch.
             ActivityWatch.ensure(application)

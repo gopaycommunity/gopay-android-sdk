@@ -657,9 +657,11 @@ On Android 10 and older the padding reads the keyboard's height only when the ac
 `android:windowSoftInputMode="adjustResize"` in the manifest.
 
 A `submitCardForm()` without an id reads the most recently active form. Keep one live form per
-`formId`: when a second form takes the same id, the first one no longer reaches the SDK for as long
-as it stays on screen, even after the second one leaves, so one id shared by two screens on top of
-each other is not supported. The iOS form has the same rule. The SDK drops its copy of the card
+`formId`. Of two forms on screen under the same ID, the one that appeared last is read and
+reports `onValidityChange`; the other one is ignored while it is covered. When the last one
+leaves, the one under it is read again, with what it shows. A sheet over a screen with a form
+still needs its own ID if both forms should be usable at once. The iOS form has the same rule.
+The SDK drops its copy of the card
 after a successful `submitCardForm()`, when the form leaves the composition, and on demand through
 `GopaySDK.getInstance().clearCardFormData(formId)`. `clearCardFormData()` works before
 `initialize` as well, called as `GopaySDK.clearCardFormData(formId)`. So call `submitCardForm()`

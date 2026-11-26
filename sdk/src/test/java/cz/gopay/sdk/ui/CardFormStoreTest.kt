@@ -168,26 +168,66 @@ class CardFormStoreTest {
     }
 
     @Test
-    fun `a newer form leaving first leaves nothing of the older form in the SDK`() {
+    fun `a newer form leaving first hands the id back to the older form`() {
         // Two live forms under one id, the newer one took the registration and leaves first.
-        // The older one is still on screen, unregistered: what it holds must not reach the
-        // SDK, and a submit without an id must not find it.
+        // The older one is still on screen: it is the registered form again, and once told so it
+        // syncs what it shows.
+        val reinstated = mutableListOf<String>()
+        val first = Any()
+        val second = Any()
+        fun handlers(name: String) = CardFormHandlers(reset = {}, submitAttempted = {}, reinstated = { reinstated += name })
+        CardFormStore.register("a", first, handlers("first"))
+        CardFormStore.update("a", first, a)
+        CardFormStore.register("a", second, handlers("second"))
+        CardFormStore.update("a", second, b)
+        CardFormStore.update("a", first, b)
+        assertEquals("the covered form is not heard", "a" to b, CardFormStore.resolve("a"))
+
+        assertTrue(CardFormStore.unregister("a", second))
+        assertNull("the newer form took its data with it", CardFormStore.resolve("a").second)
+        assertTrue("the older form is the registered one again", CardFormStore.isRegistered("a", first))
+
+        CardFormStore.reinstate("a")
+        assertEquals("and is told so", listOf("first"), reinstated)
+        CardFormStore.update("a", first, a)
+        assertEquals("what it syncs is heard again", "a" to a, CardFormStore.resolve("a"))
+        assertEquals("a" to a, CardFormStore.resolve(null))
+
+        assertTrue(CardFormStore.unregister("a", first))
+        CardFormStore.reinstate("a")
+        assertEquals("nobody left to tell", listOf("first"), reinstated)
+        assertTrue(CardFormStore.storedFormIds().isEmpty())
+    }
+
+    @Test
+    fun `a covered form leaving changes nothing for the form that covers it`() {
         val first = Any()
         val second = Any()
         register("a", first)
-        CardFormStore.update("a", first, a)
         register("a", second)
         CardFormStore.update("a", second, b)
 
+        assertFalse(CardFormStore.unregister("a", first))
+
+        assertTrue(CardFormStore.isRegistered("a", second))
+        assertEquals("a" to b, CardFormStore.resolve("a"))
         CardFormStore.unregister("a", second)
-        assertNull("the newer form took its data with it", CardFormStore.resolve("a").second)
+        assertFalse("the one gone first does not come back", CardFormStore.isRegistered("a", first))
+    }
 
-        CardFormStore.update("a", first, a)
-        assertNull("the older form is no longer heard", CardFormStore.resolve("a").second)
-        assertEquals(null to null, CardFormStore.resolve(null))
+    @Test
+    fun `clearing an id empties the covered form too`() {
+        val resets = mutableListOf<String>()
+        val first = Any()
+        val second = Any()
+        register("a", first, reset = { resets += "first" })
+        register("a", second, reset = { resets += "second" })
 
+        CardFormStore.clear("a")
+
+        assertEquals(setOf("first", "second"), resets.toSet())
+        CardFormStore.unregister("a", second)
         CardFormStore.unregister("a", first)
-        assertTrue(CardFormStore.storedFormIds().isEmpty())
     }
 
     @Test

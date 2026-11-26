@@ -127,7 +127,10 @@ data class PaymentFormInputs(
  *                   error [inputFields] sets shows while the form has none of its own to show.
  * @param formId Identifies this form to [GopaySDK.submitCardForm] and
  *               [GopaySDK.clearCardFormData] when several are on screen; generated when null.
- *               A submit without an id reads the most recently active form.
+ *               A submit without an id reads the most recently active form. Keep one live form
+ *               per id: of two under the same id, the one that appeared last is read and reports
+ *               [onValidityChange], and when it leaves, the one under it is read again, with
+ *               what it shows.
  * @param allowsAutofill Whether autofill services may fill and save the card number and expiry
  *                       date. Off by default. The CVV is never offered to autofill.
  * @param onValidityChange Told whether the card the form holds passes its validation, once when
@@ -286,14 +289,29 @@ fun PaymentCardForm(
     // effects are disposed in reverse order, so the departure further down runs first.
     val departure = remember { Departure() }
     DisposableEffect(resolvedFormId) {
+        val registeredId = resolvedFormId
         CardFormStore.register(
-            resolvedFormId,
+            registeredId,
             owner,
-            CardFormHandlers(reset = resetForm, submitAttempted = { setSubmitAttempted(true) }, steps = steps)
+            CardFormHandlers(
+                reset = resetForm,
+                submitAttempted = { setSubmitAttempted(true) },
+                steps = steps,
+                // The newer form under this id left: this one is read again, with what it shows.
+                // The flag stays down, the one the host shares was just lowered by that form.
+                reinstated = reinstated@{
+                    // Only while it is still the form read under its id.
+                    if (!CardFormStore.isRegistered(registeredId, owner)) return@reinstated
+                    attemptedFlag.forget()
+                    val shown = snapshot()
+                    CardFormStore.update(registeredId, owner, shown)
+                    currentOnValidityChange?.invoke(shown.isValid)
+                }
+            )
         )
-        CardFormStore.update(resolvedFormId, owner, snapshot())
+        CardFormStore.update(registeredId, owner, snapshot())
         onDispose {
-            val wasRegistered = CardFormStore.unregister(resolvedFormId, owner)
+            val wasRegistered = CardFormStore.unregister(registeredId, owner)
             // Not for a configuration change: the form that comes back reports the card it took
             // over, and the flag it was parked with.
             val forGood = view.context.findActivity()?.isChangingConfigurations != true
@@ -303,6 +321,9 @@ fun PaymentCardForm(
                 // Nor its errors stay raised: a form leaving with the flag up lowers it and says
                 // so, as it reports itself invalid. Only when it leaves, not for a new formId.
                 if (departure.left) setSubmitAttempted(false)
+                // Then a form under this id that this one covered is the one read again, once
+                // every form leaving with this one has gone.
+                CardFormStore.reinstateLater(registeredId)
             } else if (departure.left) {
                 // A form another one under its id replaced leaves the host's flag to that one,
                 // which shares it, and lowers only its own.
