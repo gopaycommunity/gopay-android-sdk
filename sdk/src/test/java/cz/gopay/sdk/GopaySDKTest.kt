@@ -439,6 +439,22 @@ class GopaySDKTest {
     }
 
     @Test
+    fun `clearCardFormData works before initialize, without an instance`() {
+        val resets = mutableListOf<String>()
+        val handlers = CardFormHandlers(reset = { resets += "form-1" }, submitAttempted = {})
+        CardFormStore.register("form-1", formOwner, handlers)
+        CardFormStore.update("form-1", formOwner, CardFormData("4532015112830366", "1230", "123"))
+        assertFalse(GopaySDK.isInitialized())
+
+        GopaySDK.clearCardFormData("form-1")
+
+        assertEquals(listOf("form-1"), resets)
+        assertTrue(CardFormStore.storedFormIds().isEmpty())
+        GopaySDK.clearCardFormData()
+        assertFalse("it did not initialize anything", GopaySDK.isInitialized())
+    }
+
+    @Test
     fun `clearCardFormData empties one form or every form`() {
         GopaySDK.initialize(GopayConfig(environment = GopayEnvironment.SANDBOX))
         val resets = mutableListOf<String>()

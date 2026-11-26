@@ -420,7 +420,8 @@ class GopaySDK private constructor(config: GopayConfig) {
      * its visible fields, for when the user abandons the checkout while the form is still on
      * screen. [submitCardForm] calls this itself after returning a JWE, and the form when it
      * leaves the screen. Safe to call from any thread: the form is updated on the main thread.
-     * Mirrors the iOS `clearCardFormData`.
+     * Mirrors the iOS `clearCardFormData`. The same call works before [initialize] too, as
+     * `GopaySDK.clearCardFormData(formId)`.
      *
      * @param formId the form to clear; when null, every form.
      */
@@ -654,6 +655,18 @@ class GopaySDK private constructor(config: GopayConfig) {
         /** Check if the SDK has been initialized. */
         @JvmStatic
         fun isInitialized(): Boolean = instance != null
+
+        /**
+         * [GopaySDK.clearCardFormData] without an instance: works at any time, before
+         * [initialize] too, as it does on iOS. The card form keeps its copy apart from the
+         * instance, so there is nothing to initialize for it. Never throws.
+         *
+         * Not `@JvmStatic`, which would clash with the instance call of the same name; from Java
+         * it is `GopaySDK.Companion.clearCardFormData(formId)`.
+         *
+         * @param formId the form to clear; when null, every form.
+         */
+        fun clearCardFormData(formId: String? = null): Unit = CardFormStore.clear(formId)
 
         /**
          * Whether the device's wallet, Google Pay, can pay: the name and the shape shared with

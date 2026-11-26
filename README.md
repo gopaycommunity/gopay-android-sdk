@@ -506,7 +506,7 @@ on its own when you want to log what goes out; pass its result to the charge unc
 | `encryptCardData(GopayCardData)` | Validates the card (`VALIDATION_INVALID_INPUT` when it fails), fetches the JWK, returns a JWE string; an encryption that fails is `INTERNAL_UNEXPECTED_ERROR`. |
 | `submitCardForm(formId?)` | Encrypts the card the `PaymentCardForm` on screen holds under `formId` (the most recently active form when null) into a JWE and empties the form; see [Card form → JWE](#card-form--jwe). |
 | `submitCardFormWithMetadata(formId?)` | `submitCardForm` that also returns what the gateway knows about the card: an `EncryptedCardPayloadWithMetadata` with the JWE in `encryptedPayload` and a `CardMetadata`, or `null`, in `cardMetadata`; see [Card metadata with the JWE](#card-metadata-with-the-jwe). |
-| `clearCardFormData(formId?)` | Drops the SDK's copy of a form's card (every form when null) and empties its fields. |
+| `clearCardFormData(formId?)` | Drops the SDK's copy of a form's card (every form when null) and empties its fields. Works before `initialize` as well, as `GopaySDK.clearCardFormData(formId)`. |
 | `GopaySDK.isWalletAvailable(info?)` | Static, as on iOS. Whether Google Pay can pay on this device: with the methods from a `GooglePayInfoResponse`, or without one, before a payment exists, with the gateway's defaults in the environment the config implies. Whether the user has a card saved in Google Pay is not checked. Never throws: before `initialize`, or when the SDK has no Context, the answer is `false`, with a warning in the debug log. |
 | `isWalletAvailable(activity, info?)`, `GopaySDK.isWalletAvailable(context, environment, info?)`, `isGooglePayAvailable(activity, info)` | Deprecated: the forms of 2.x of the same check. |
 | `currentLocaleStrings(preferred?)` | The `GopayLocaleStrings` the form resolves for a locale code, for showing its messages yourself. |
@@ -661,8 +661,9 @@ A `submitCardForm()` without an id reads the most recently active form. Keep one
 as it stays on screen, even after the second one leaves, so one id shared by two screens on top of
 each other is not supported. The iOS form has the same rule. The SDK drops its copy of the card
 after a successful `submitCardForm()`, when the form leaves the composition, and on demand through
-`GopaySDK.getInstance().clearCardFormData(formId)`; so call `submitCardForm()` while the form is
-on screen and forward the JWE promptly. **The visible fields are emptied too**:
+`GopaySDK.getInstance().clearCardFormData(formId)`. `clearCardFormData()` works before
+`initialize` as well, called as `GopaySDK.clearCardFormData(formId)`. So call `submitCardForm()`
+while the form is on screen and forward the JWE promptly. **The visible fields are emptied too**:
 after a successful submit the form returns to its pristine state, so the user sees an empty card
 form and your own UI should move on rather than wait for further input. Treat the moment the JWE
 exists as the start of the payment: switch the screen to a "payment in progress" state, with the
