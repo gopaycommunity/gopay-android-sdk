@@ -168,9 +168,9 @@ class CardValidatorTest {
     }
 
     @Test
-    fun `CvvValidator validateInput keeps current value on overflow or non-digit`() {
+    fun `CvvValidator validateInput keeps three digits and drops anything else by the character`() {
         assertEquals("123", CvvValidator.validateInput("1234", currentCvv = "123"))
-        assertEquals("12", CvvValidator.validateInput("1a", currentCvv = "12"))
+        assertEquals("1", CvvValidator.validateInput("1a", currentCvv = "1"))
     }
 
     @Test

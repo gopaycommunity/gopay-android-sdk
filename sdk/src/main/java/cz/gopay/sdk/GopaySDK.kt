@@ -326,7 +326,7 @@ class GopaySDK private constructor(config: GopayConfig) {
      * @return JWE compact serialization (RFC 7516) ready to send to the merchant backend.
      * @throws GopaySDKException [GopayErrorCodes.VALIDATION_INVALID_INPUT] when [cardData] fails
      *         basic validation (PAN of 13 to 19 digits, month `01` to `12`, year of 2 to 4 digits,
-     *         CVV of 3 or 4 digits), before anything is sent;
+     *         CVV of 3 or 4 digits, every one of them `0` to `9`), before anything is sent;
      *         [GopayErrorCodes.AUTH_SHAREABLE_KEY_MISSING] without `clientId`/`shareableKey`; a
      *         `NETWORK_*` code when the public key fetch fails;
      *         [GopayErrorCodes.INTERNAL_UNEXPECTED_ERROR] when the key or the encryption itself
@@ -440,7 +440,8 @@ class GopaySDK private constructor(config: GopayConfig) {
     private fun validateCardData(cardData: GopayCardData) {
         if (cardData.cardPan.isBlank()) throw invalidCard("Card PAN cannot be empty")
         if (cardData.cardPan.length !in 13..19) throw invalidCard("Card PAN must be 13-19 digits")
-        if (!cardData.cardPan.all { it.isDigit() }) throw invalidCard("Card PAN must contain only digits")
+        // 0 to 9 only: Char.isDigit() would let the digits of other scripts through.
+        if (!cardData.cardPan.all { it in '0'..'9' }) throw invalidCard("Card PAN must contain only digits")
         if (!cardData.expMonth.matches(Regex("^(0[1-9]|1[0-2])$"))) throw invalidCard("Expiration month must be 01-12")
         if (!cardData.expYear.matches(Regex("^[0-9]{2,4}$"))) throw invalidCard("Expiration year must be 2-4 digits")
         if (!cardData.cvv.matches(Regex("^[0-9]{3,4}$"))) throw invalidCard("CVV must be 3-4 digits")

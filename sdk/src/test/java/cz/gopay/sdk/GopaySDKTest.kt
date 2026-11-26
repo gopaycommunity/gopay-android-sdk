@@ -281,13 +281,20 @@ class GopaySDKTest {
         GopaySDK.initialize(GopayConfig(environment = GopayEnvironment.SANDBOX))
         val sdk = GopaySDK.getInstance()
         val good = GopayCardData(cardPan = "4444444444444448", expMonth = "12", expYear = "28", cvv = "123")
-        val bad = mapOf(
+        val bad = listOf(
             "Card PAN cannot be empty" to good.copy(cardPan = ""),
             "Card PAN must be 13-19 digits" to good.copy(cardPan = "444444444444"),
             "Card PAN must contain only digits" to good.copy(cardPan = "4444 4444 4444 4448"),
+            // Digits of another script are digits to Char.isDigit() and to toIntOrNull, not to a card.
+            "Card PAN must contain only digits" to good.copy(cardPan = "444444444444444\u0668"),
             "Expiration month must be 01-12" to good.copy(expMonth = "13"),
             "Expiration year must be 2-4 digits" to good.copy(expYear = "2"),
-            "CVV must be 3-4 digits" to good.copy(cvv = "12")
+            "CVV must be 3-4 digits" to good.copy(cvv = "12"),
+            // The month, year and CVV rules were 0-9 already; these three pin it, only the PAN
+            // case above is new in 3.2.
+            "Expiration month must be 01-12" to good.copy(expMonth = "1\u0662"),
+            "Expiration year must be 2-4 digits" to good.copy(expYear = "\uFF12\uFF18"),
+            "CVV must be 3-4 digits" to good.copy(cvv = "12\u0663")
         )
 
         for ((message, card) in bad) {

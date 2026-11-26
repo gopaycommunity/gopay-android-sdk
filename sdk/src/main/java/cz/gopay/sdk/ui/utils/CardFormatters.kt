@@ -10,7 +10,7 @@ import androidx.compose.ui.text.input.VisualTransformation
  */
 internal class CardNumberVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val digits = text.text.filter { it.isDigit() }
+        val digits = text.text.filter { it.isCardDigit() }
         val cleanDigits = digits.take(16)
         val formatted = cleanDigits.chunked(4).joinToString(" ")
         return TransformedText(
@@ -53,7 +53,7 @@ private class CardNumberOffsetMapping(
  */
 internal class ExpirationDateVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val digits = text.text.filter { it.isDigit() }.take(4)
+        val digits = text.text.filter { it.isCardDigit() }.take(4)
         val formatted = when {
             digits.length <= 2 -> digits
             else -> "${digits.substring(0, 2)}/${digits.substring(2)}"
@@ -92,7 +92,7 @@ private class ExpirationDateOffsetMapping(
  */
 internal class CardNumberMaskedVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val digits = text.text.filter { it.isDigit() }
+        val digits = text.text.filter { it.isCardDigit() }
         val cleanDigits = digits.take(16)
         val numMasked = (cleanDigits.length - 4).coerceAtLeast(0)
         val maskedPart = if (numMasked > 0) "*".repeat(numMasked) else ""
@@ -125,7 +125,7 @@ internal class CardNumberMaskedVisualTransformation : VisualTransformation {
  */
 internal class CvvMaskedVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
-        val digits = text.text.filter { it.isDigit() }
+        val digits = text.text.filter { it.isCardDigit() }
         val masked = "*".repeat(digits.length)
         return TransformedText(
             text = AnnotatedString(masked),

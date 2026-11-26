@@ -1,6 +1,14 @@
 package cz.gopay.sdk.ui.utils
 
 /**
+ * Whether [this] is one of the digits a card field takes: the ASCII ones, `0` to `9`.
+ * `Char.isDigit()` also takes the digits of other scripts, which a keyboard or a paste can
+ * deliver, and `toIntOrNull` reads them as numbers; no card number, expiration or CVV has them,
+ * and the iOS form refuses them in every field too.
+ */
+internal fun Char.isCardDigit(): Boolean = this in '0'..'9'
+
+/**
  * Simple input validator for card numbers that only allows digits: the ASCII ones, `0` to `9`.
  * `Char.isDigit()` also takes the digits of other scripts, which a keyboard or a paste can
  * deliver; a card number has none, and the iOS form refuses them too.
@@ -13,7 +21,7 @@ internal object CardNumberInputValidator {
         return getDigitsOnly(input).length == 16
     }
     fun getDigitsOnly(input: String): String {
-        return input.filter { it in '0'..'9' }
+        return input.filter { it.isCardDigit() }
     }
     fun isValidLength(input: String): Boolean {
         val digits = getDigitsOnly(input)
@@ -41,10 +49,10 @@ internal object CardNumberInputValidator {
 
 internal object ExpirationDateInputValidator {
     fun validateInput(input: String): String {
-        return input.filter { it.isDigit() }.take(4)
+        return input.filter { it.isCardDigit() }.take(4)
     }
     fun isComplete(input: String): Boolean {
-        return input.filter { it.isDigit() }.length == 4
+        return input.filter { it.isCardDigit() }.length == 4
     }
     fun isValidLength(expirationDate: String): Boolean {
         return CardValidator.isValidLength(expirationDate)
@@ -57,13 +65,14 @@ internal object ExpirationDateInputValidator {
 internal object CvvValidator {
     private const val MIN_CVV_LENGTH = 3
     private const val MAX_CVV_LENGTH = 3
-    fun validateInput(input: String, currentCvv: String): String {
-        return if (input.length <= MAX_CVV_LENGTH && input.all { it.isDigit() }) {
-            input
-        } else {
-            currentCvv
-        }
-    }
+    /**
+     * The CVV the field keeps of what arrives in it: its digits `0` to `9`, at most three, as the
+     * expiration and the iOS form keep theirs. Anything else is dropped character by character,
+     * so a paste with a space or a foreign digit keeps the digits it has.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun validateInput(input: String, currentCvv: String): String =
+        input.filter { it.isCardDigit() }.take(MAX_CVV_LENGTH)
     fun isValidLength(cvv: String): Boolean {
         return cvv.length in MIN_CVV_LENGTH..MAX_CVV_LENGTH
     }
@@ -71,7 +80,7 @@ internal object CvvValidator {
         return cvv.length >= MIN_CVV_LENGTH
     }
     fun isNumeric(cvv: String): Boolean {
-        return cvv.all { it.isDigit() }
+        return cvv.all { it.isCardDigit() }
     }
 }
 
@@ -113,8 +122,8 @@ internal object CardValidator {
     fun completesCardNumber(cardNumber: String): Boolean = validateCardNumber(cardNumber).isValid
     // --- Expiration date validation helpers ---
     fun isValidLength(expirationDate: String): Boolean {
-        val digitsOnly = expirationDate.filter { it.isDigit() }
-        return digitsOnly.length == 4
+        val digitsOnly = expirationDate.filter { it.isCardDigit() }
+        return digitsOnly.length == 4 && expirationDate.all { it.isCardDigit() || it == '/' }
     }
     fun isValidDate(expirationDate: String): Boolean {
         val parts = expirationDate.split("/")
@@ -147,7 +156,7 @@ internal object CardValidator {
         return Pair(month, year)
     }
     fun getDigitsOnly(formattedDate: String): String {
-        return formattedDate.filter { it.isDigit() }
+        return formattedDate.filter { it.isCardDigit() }
     }
     fun validateExpirationDate(expirationDate: String, requireFutureDate: Boolean = true): ValidationResult {
         return when {

@@ -124,7 +124,8 @@ internal fun NoPersonalizedLearning(content: @Composable () -> Unit) {
  */
 internal object ExpiryEntry {
 
-    private val digitRun = Regex("""\d+""")
+    // Not `\d`: on Android's regex engine it also matches the digits of other scripts.
+    private val digitRun = Regex("[0-9]+")
 
     fun digits(input: String): String {
         val runs = digitRun.findAll(input).map { it.value }.toList()

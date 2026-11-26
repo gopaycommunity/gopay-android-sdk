@@ -738,6 +738,10 @@ brand is refused like a number that fails the Luhn check: the form shows the sam
 same moment, and `submitCardForm` throws `VALIDATION_INVALID_INPUT` (`VALIDATION_007`).
 `encryptCardData` does not check the brand. The iOS form accepts the same brands.
 
+The card number, the expiration and the CVV take the digits 0 to 9 only; digits of other scripts
+are dropped as they are typed or pasted, and `encryptCardData` refuses them with
+`VALIDATION_007`.
+
 **Messages for the user come from the form.** The `message` of the `VALIDATION_CARD_FORM_EMPTY` or
 `VALIDATION_INVALID_INPUT` that `submitCardForm` throws is in English and meant for you as a developer, for logs; do not show it
 to the user. To tell the user what is wrong

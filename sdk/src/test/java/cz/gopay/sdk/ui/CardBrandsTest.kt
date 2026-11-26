@@ -8,6 +8,8 @@ import cz.gopay.sdk.testing.SharedSdkState
 import cz.gopay.sdk.ui.utils.CardBrand
 import cz.gopay.sdk.ui.utils.CardNumberInputValidator
 import cz.gopay.sdk.ui.utils.CardValidator
+import cz.gopay.sdk.ui.utils.CvvValidator
+import cz.gopay.sdk.ui.utils.ExpirationDateInputValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -166,6 +168,27 @@ class CardBrandsTest {
         assertEquals("", CardNumberInputValidator.validateInput(fullwidth))
         assertEquals("4444", CardNumberInputValidator.validateInput("44\u0664\u0664 44"))
         assertEquals("4", CardNumberInputValidator.getDigitsOnly(arabicIndic))
+    }
+
+    @Test
+    fun `digits of another script are neither expiration nor CVV digits`() {
+        // Arabic-Indic and fullwidth digits, typed or pasted: the fields keep the ASCII ones only.
+        assertEquals("1", ExpirationDateInputValidator.validateInput("1\u0662\u0662"))
+        assertEquals("1228", ExpirationDateInputValidator.validateInput("12/\uFF1228"))
+        assertEquals("", ExpiryEntry.digits("\u0661\u0662/\u0662\u0660\u0662\u0668"))
+        assertEquals("1228", ExpiryEntry.digits("12/2028"))
+        assertEquals("12", CvvValidator.validateInput("12", "1"))
+        assertEquals("the typed foreign digit is dropped", "12", CvvValidator.validateInput("12\u0663", "12"))
+        assertEquals("and so is a pasted one", "", CvvValidator.validateInput("\uFF11\uFF12\uFF13", ""))
+        assertEquals("character by character, as in the expiration", "12", CvvValidator.validateInput("1 \u06632", ""))
+        assertEquals("at most three digits", "123", CvvValidator.validateInput("1234", "123"))
+
+        // Should one reach the card anyway, it does not pass.
+        assertFalse(CardValidator.validateCvv("12\u0663").isValid)
+        assertFalse(CardValidator.validateExpirationDate("12/\u0662\u0668").isValid)
+        assertFalse(CardFormData("4444444444444448", "12\u0662\u0668", "123").isValid)
+        assertFalse(CardFormData("4444444444444448", "1230", "\u0661\u0662\u0663").isValid)
+        assertTrue(CardFormData("4444444444444448", "1230", "123").isValid)
     }
 
     @Test
