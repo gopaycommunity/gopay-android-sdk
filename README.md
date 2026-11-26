@@ -1554,6 +1554,49 @@ from the Activity in front, iOS from the topmost view controller, and both let a
 `handle3dsVerification` takes the redirect as a `String` here and as a `URL` on iOS. The errors
 are the shared code contract above, with one rule for `errorCallback` on both.
 
+## What changed in 3.2
+
+3.2 adds to 3.1 and removes nothing. The same changes are in the iOS SDK unless a point says
+otherwise.
+
+- **The default request timeout is 30 seconds on both platforms.** `requestTimeoutMs` keeps its
+  default of 30 000 here; the iOS SDK waited 60 seconds before.
+- **The 3DS return URL is matched up to a boundary.** The challenge ends on the return URL or an
+  address that continues it with `/`, `?`, `#` or `&`, no longer on any address that merely
+  starts with it, such as `/return` for `/ret`.
+- **The expiration and the CVV take the digits 0 to 9 only**, as the card number has since 3.1.
+  `encryptCardData` refuses digits of other scripts in any field with `VALIDATION_007`.
+- **`initialize` replaces the custom locales of the one before.** A code the new config's
+  `customLocales` leaves out is removed, also with the same connection; until now it stayed until
+  the app restarted. Locales added with `GopayLocales.register` stay.
+- **A second start for a payment with a live session throws `AUTH_012` at once.**
+  `startPaymentSession` asks for the existing session before the token request, so the second
+  start sends nothing, and a wrong secret or a missing network no longer turn the answer into
+  another error.
+- **`clearCardFormData` works before `initialize`**, as `GopaySDK.clearCardFormData(formId)`, as
+  it does on iOS.
+- **A form leaving the screen with `submitAttempted` raised reports `false`.** The host hears it
+  through `onSubmitAttemptedChange`, as it hears `false` from `onValidityChange`. A form the host
+  stops driving carries on from the last value it showed. A submit raises the flag in `HIDDEN`
+  too, as before; the iOS form now does the same.
+- **The older of two forms under one `formId` is read again when the newer one leaves.** It
+  hands the SDK the card it shows and reports its validity; until now it was ignored until it
+  appeared again. A clear empties the covered form too.
+- **One submit per form at a time.** A second `submitCardForm` or `submitCardFormWithMetadata`
+  for a form whose submit is still running no longer encrypts again: it returns the first call's
+  result. The form's fields take no edit while a submit runs.
+- **The 3DS screen has a close button** in its top bar, which does what Back does (Android only;
+  the iOS screen has had Cancel).
+- **The form's default colors follow a switch to dark mode** also in an app that keeps its
+  activity across it, as React Native and Expo apps do (Android only).
+- **The payment token is renewed while five or more calls wait for it.** Until now the renewal
+  could wait behind them for good (Android only).
+- **A `+` in the 3DS fallback URL of a banking app link stays a `+`** (Android only).
+- **The 3DS screen shows one bar, its own with the close button**, also for a host whose theme is
+  a framework one with an action bar; that bar used to show above the challenge (Android only).
+- **A pasted CVV keeps its digits.** One character that is not a digit used to drop the whole
+  paste; now only that character is dropped, as in the expiration (Android only).
+
 ## What changed in 3.1
 
 3.1 adds to 3.0 and removes nothing. The same two changes are in the iOS SDK.
