@@ -149,6 +149,11 @@ internal object PaymentVerificationPolicy {
      *
      * Only an `http(s)` fallback is returned: it goes back into the challenge WebView, and one
      * that started another hand-off would put us where we already were.
+     *
+     * The value is percent-decoded the way `Uri.decode` decodes it, with a `+` left a `+`: the
+     * extra is a URL, not a form field, and a `+` in its query would otherwise reach the page as
+     * a space. Decoded here rather than by `Uri.decode` itself, which a plain JVM unit test
+     * cannot call against the stubbed `android.jar`.
      */
     fun fallbackUrlFor(url: String): String? {
         val fragment = url.substringAfter('#', "")
@@ -156,7 +161,8 @@ internal object PaymentVerificationPolicy {
             .firstOrNull { it.startsWith(FALLBACK_EXTRA) }
             ?.removePrefix(FALLBACK_EXTRA)
             ?: return null
-        val decoded = runCatching { URLDecoder.decode(encoded, "UTF-8") }.getOrNull() ?: return null
+        val decoded = runCatching { URLDecoder.decode(encoded.replace("+", "%2B"), "UTF-8") }
+            .getOrNull() ?: return null
         return decoded.takeIf(::isLoadableChallengeUrl)
     }
 

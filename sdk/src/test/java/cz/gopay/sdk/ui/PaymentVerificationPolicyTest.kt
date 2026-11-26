@@ -503,6 +503,18 @@ class PaymentVerificationPolicyTest {
     }
 
     @Test
+    fun `a plus in the fallback stays a plus`() {
+        // The extra is a URL, so it is decoded as one: a form decoder would turn the + into a space.
+        val url = "intent://auth/x#Intent;scheme=bankid;" +
+            "S.browser_fallback_url=https%3A%2F%2F3ds.example.com%2Ff%3Fq%3Da+b%2Bc%20d;end"
+
+        assertEquals(
+            "https://3ds.example.com/f?q=a+b+c d",
+            PaymentVerificationPolicy.fallbackUrlFor(url)
+        )
+    }
+
+    @Test
     fun `a hand-off without a usable fallback offers none`() {
         assertNull(PaymentVerificationPolicy.fallbackUrlFor("bankid://auth"))
         assertNull(
