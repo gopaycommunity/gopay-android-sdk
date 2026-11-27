@@ -2131,6 +2131,10 @@ A release is started by hand on `master`; semantic-release picks the version fro
 messages and tags it. Every release tag that reaches the GitHub mirror is published to Maven
 Central by a GitHub Actions workflow. See [`sdk/docs/PUBLISHING.md`](sdk/docs/PUBLISHING.md).
 
+The tag creates the GitHub release on its own: the `GitHub release` workflow names it after the
+version and takes its notes from `CHANGELOG.md` at the tag. To create one for an older tag, or to
+rewrite its notes, run the workflow by hand with that tag.
+
 ## License
 
 MIT, see [`LICENSE`](LICENSE). The published POM declares the same.
