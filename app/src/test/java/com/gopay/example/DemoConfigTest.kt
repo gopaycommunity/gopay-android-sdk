@@ -47,4 +47,12 @@ class DemoConfigTest {
     fun `the badge reads the environment the configured gateway names`() {
         assertEquals(demoInitialEnvironment(DemoConfig.developmentBaseUrl), DemoConfig.environment)
     }
+
+    @Test
+    fun `the demo waits as long as the SDK does by default, as the iOS demo does`() {
+        assertEquals(
+            cz.gopay.sdk.config.GopayConfig.DEFAULT_REQUEST_TIMEOUT_MS,
+            DemoConfig.buildConfig(DemoEnvironment.SANDBOX).requestTimeoutMs
+        )
+    }
 }

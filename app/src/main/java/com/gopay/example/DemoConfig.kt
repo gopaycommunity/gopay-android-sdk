@@ -82,15 +82,14 @@ object DemoConfig {
     val environment: DemoEnvironment = demoInitialEnvironment(developmentBaseUrl)
 
     /**
-     * Builds the SDK config for [environment]: the custom locale, debug flag, timeout and error
-     * callback the app registers at launch.
+     * Builds the SDK config for [environment]: the custom locale, debug flag and error callback
+     * the app registers at launch. The request timeout is the SDK's default, as in the iOS demo.
      */
     fun buildConfig(environment: DemoEnvironment): GopayConfig = GopayConfig(
         environment = environment.sdkEnvironment,
         clientId = credentials.clientId,
         shareableKey = credentials.shareableKey,
         debugLoggingEnabled = true,
-        requestTimeoutMs = 5_000,
         // Register a custom locale (code "xx") the form can select alongside the built-ins, and
         // leave `locale = null` so the default follows the device language.
         customLocales = mapOf(
