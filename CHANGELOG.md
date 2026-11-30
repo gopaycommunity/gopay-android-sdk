@@ -1,3 +1,25 @@
+# 3.2.0 (2026-11-30)
+
+
+### Bug Fixes
+
+* follow a dark mode switch without a new activity GPMOB-177 eb77fc3
+* keep a plus in the 3DS fallback URL GPMOB-177 8e2018c
+* match the 3DS return URL up to a boundary GPMOB-177 0ade854
+* read the older of two forms under one formId again GPMOB-177 8a90fee
+* refuse a second start before the token request GPMOB-177 b80dfe2
+* renew the payment token while five calls wait for it GPMOB-177 e59ba74
+* replace the customLocales of the previous initialize GPMOB-177 d1d8c62
+* report the submitAttempted flag as the iOS form does GPMOB-177 f68e794
+* take only the digits 0-9 in the expiration and CVV GPMOB-177 9821224
+
+
+### Features
+
+* add a close button to the 3DS screen GPMOB-177 e715e1e
+* allow clearCardFormData before initialize GPMOB-177 73d0277
+* run one card form submit per form at a time GPMOB-177 dc375d5
+
 ## 3.1.1 (2026-11-20)
 
 

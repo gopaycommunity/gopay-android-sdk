@@ -99,7 +99,7 @@ repositories {
 }
 
 dependencies {
-    implementation("cz.gopay:sdk:3.1.1")
+    implementation("cz.gopay:sdk:3.2.0")
 }
 ```
 
