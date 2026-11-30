@@ -7,6 +7,9 @@ definitions:
     caches:
         cache: ~/.cache
         gradle: ~/.gradle
+        # The Android runtimes Robolectric fetches from Maven Central during the tests. It looks in
+        # ~/.m2/repository first, so the cache spares that download and the chance of a 429.
+        robolectric: ~/.m2/repository/org/robolectric/android-all-instrumented
     steps:
         - step: &release
               name: release
@@ -42,6 +45,7 @@ definitions:
               image: cimg/android:2025.04
               caches:
                   - gradle
+                  - robolectric
               script:
                   - ./gradlew test
               artifacts:

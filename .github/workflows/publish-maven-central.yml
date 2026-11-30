@@ -105,6 +105,11 @@ jobs:
       VERSION: ${{ needs.resolve.outputs.version }}
       TRIAL: ${{ needs.resolve.outputs.trial }}
       PUBLISHING_TYPE: ${{ needs.resolve.outputs.publishing-type }}
+      # The Android runtimes Robolectric runs the tests on, as android-all-instrumented versions:
+      # API 34 for @Config(sdk = [34]) and API 35, the newest Robolectric 4.14.1 knows, whose
+      # resources it loads for every test. They change with the Robolectric version in
+      # sdk/build.gradle.kts; a stale list only means Robolectric fetches the runtimes itself.
+      ROBOLECTRIC_ANDROID_ALL: 14-robolectric-10818077-i7 15-robolectric-12650502-i7
 
     steps:
       - uses: actions/checkout@v7
@@ -130,6 +135,50 @@ jobs:
             echo "::error::sdk/gradle.properties says $declared, the tag says $VERSION."
             exit 1
           fi
+
+      # Robolectric fetches the Android runtimes of the tests from Maven Central while they run, one
+      # attempt per test, and a 429 there fails the tests. It uses the copy in ~/.m2/repository
+      # when the jar is there, so the runtimes are fetched here first, with retries, and cached.
+      - name: Restore the Robolectric runtimes
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-all-instrumented-${{ env.ROBOLECTRIC_ANDROID_ALL }}
+
+      - name: Fetch the Robolectric runtimes
+        shell: bash
+        run: |
+          set -euo pipefail
+          for version in $ROBOLECTRIC_ANDROID_ALL; do
+            name="android-all-instrumented-$version"
+            path="org/robolectric/android-all-instrumented/$version"
+            dir="$HOME/.m2/repository/$path"
+            if [ -f "$dir/$name.jar" ]; then
+              echo "$name.jar is in the local Maven repository."
+              continue
+            fi
+            # curl retries a 429 with a growing delay and honours Retry-After; Google's mirror of
+            # Maven Central is the second source. Robolectric checks the same SHA-512 files.
+            staging=$(mktemp -d)
+            for file in "$name.pom" "$name.pom.sha512" "$name.jar" "$name.jar.sha512"; do
+              for repo in https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
+                if curl -fsSL --retry 6 --retry-max-time 300 -o "$staging/$file" "$repo/$path/$file"; then
+                  continue 2
+                fi
+                echo "::warning::Could not fetch $file from $repo."
+              done
+              echo "::error::Could not fetch $file."
+              exit 1
+            done
+            for file in "$name.pom" "$name.jar"; do
+              echo "$(cat "$staging/$file.sha512")  $staging/$file" | sha512sum --check --quiet
+            done
+            # The jar goes last: Robolectric takes the artifact as fetched once the jar is there.
+            mkdir -p "$dir"
+            mv "$staging/$name.pom" "$staging/$name.pom.sha512" "$staging/$name.jar.sha512" "$dir/"
+            mv "$staging/$name.jar" "$dir/"
+            echo "Fetched $name.jar."
+          done
 
       - name: Run unit tests
         run: ./gradlew test
