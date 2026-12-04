@@ -1437,7 +1437,7 @@ try {
 
 When the gateway answered with an error, `httpContext` carries the status and `gatewayError` its
 error body (`error`, `message`, `detail`, each nullable); the gateway's `message` is also appended
-to the exception's, e.g. `Failed to get Google Pay info: HTTP 403: <the gateway's message>`. The
+to the exception's, e.g. `Failed to get Google Pay info: HTTP 409: <the gateway's message>`. The
 raw body stays in `httpContext.responseBody`.
 
 `chargeWithWallet` adds its own cases:
