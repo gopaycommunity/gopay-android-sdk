@@ -22,13 +22,13 @@ class GatewayErrorBodyTest {
     @Test
     fun `reads error, message and detail from the gateway's error body`() {
         val parsed = GatewayErrorBody.parse(
-            """{"code":403,"error":"FORBIDDEN","message":"Google Pay is not enabled",""" +
+            """{"code":409,"error":"CONFLICT","message":"Google Pay is not enabled",""" +
                 """"detail":"payment method not allowed","path":"/payments/1","timestamp":"2026-10-15T10:00:00Z"}"""
         )
 
         assertEquals(
             GopayGatewayError(
-                error = "FORBIDDEN",
+                error = "CONFLICT",
                 message = "Google Pay is not enabled",
                 detail = "payment method not allowed"
             ),
@@ -53,15 +53,15 @@ class GatewayErrorBodyTest {
     @Test
     fun `unwrap keeps the gateway's error and appends its message`() {
         val response: Response<String> = Response.error(
-            403,
-            """{"error":"FORBIDDEN","message":"Google Pay is not enabled","detail":"x"}""".toResponseBody(json)
+            409,
+            """{"error":"CONFLICT","message":"Google Pay is not enabled","detail":"x"}""".toResponseBody(json)
         )
 
         val e = assertThrows(GopaySDKException::class.java) { response.unwrap("get Google Pay info") }
 
         assertEquals(GopayErrorCodes.NETWORK_CLIENT_ERROR, e.code)
-        assertEquals("Failed to get Google Pay info: HTTP 403: Google Pay is not enabled", e.message)
-        assertEquals("FORBIDDEN", e.httpContext?.gatewayError?.error)
+        assertEquals("Failed to get Google Pay info: HTTP 409: Google Pay is not enabled", e.message)
+        assertEquals("CONFLICT", e.httpContext?.gatewayError?.error)
         assertEquals("x", e.httpContext?.gatewayError?.detail)
     }
 

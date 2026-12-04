@@ -569,12 +569,12 @@ class CheckoutControllerPaymentTest {
         controller.open()
         val session = services.last
         // What chargeWithWallet throws when its own read of the info fails: nothing was charged.
-        session.chargeAnswer = { throw sdkError(GopayErrorCodes.NETWORK_CLIENT_ERROR, "Failed to get Google Pay info: HTTP 403") }
+        session.chargeAnswer = { throw sdkError(GopayErrorCodes.NETWORK_CLIENT_ERROR, "Failed to get Google Pay info: HTTP 409") }
 
         controller.select(CheckoutController.Method.GOOGLE_PAY)
         controller.pay()
 
-        assertEquals("[NETWORK_002] Failed to get Google Pay info: HTTP 403", controller.banner)
+        assertEquals("[NETWORK_002] Failed to get Google Pay info: HTTP 409", controller.banner)
         assertNull(controller.outcome)
         assertEquals(listOf("payment-1"), services.created)
         assertFalse(session.closed)
