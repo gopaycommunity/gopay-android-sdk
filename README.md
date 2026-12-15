@@ -137,14 +137,15 @@ that version to both commands:
 
 ## Your backend
 
-The SDK charges a payment your server has created and settles nothing on its own. Your server
-does the steps below, as the GoPay guide describes them
+The SDK charges a payment your server has created and settles nothing on its own. Your server does
+the steps below, as the GoPay guide describes them
 ([Security and credentials](https://api-docs.gopay.com/en/docs/01-security.md),
 [Payment states and lifecycle](https://api-docs.gopay.com/en/docs/02-payment-lifecycle.md),
-[Saved cards](https://api-docs.gopay.com/en/docs/05-saved-cards.md)). It talks to the same
-gateway as the app: the sandbox at `https://gw.sandbox.gopay.com/gp-gw/api/4.0/`, production at
-`https://gate.gopay.com/gp-gw/api/4.0/` (see [Environments](#environments)). A payment exists only
-on the gateway it was created on.
+[Saved cards](https://api-docs.gopay.com/en/docs/05-saved-cards.md),
+[Events and webhooks](https://api-docs.gopay.com/en/docs/12-events-and-webhooks.md)). It talks to
+the same gateway as the app: the sandbox at `https://gw.sandbox.gopay.com/gp-gw/api/4.0/`,
+production at `https://gate.gopay.com/gp-gw/api/4.0/` (see [Environments](#environments)). A payment
+exists only on the gateway it was created on.
 
 1. **Get a merchant access token** with `POST /oauth2/token`, `grant_type=client_credentials`, your
    merchant `client_id` and `client_secret` as basic auth and the scopes you need: `payment:write`
@@ -154,22 +155,36 @@ on the gateway it was created on.
 2. **Create the payment** with `POST /eshops/{goid}/payments`, under that token with the
    `payment:write` scope. The body needs `amount`, `currency`, `order_number`, `customer` and
    `callback`. `amount` is an integer in the currency's minor unit: 100.00 CZK is `10000`.
-3. **Set both callback URLs.** `callback.return_url` and `callback.notification_url` are required.
-   According to the GoPay guide both must be absolute HTTPS URLs; in production a `return_url`
-   that is not HTTPS gets a 403 when the payment is created, the sandbox is more tolerant. The
-   3DS screen closes when the challenge comes back to `return_url` (see
-   [3DS verification](#3ds-verification)), so the URL does not have to serve anything to the app.
-   `notification_url` must be reachable from GoPay's servers.
-4. **Give the app `id`, `payment_secret` and `return_url`**, nothing else; `id` is the payment
-   id the SDK calls `paymentId`. The app passes the first two to `startPaymentSession` and
-   `return_url` to `awaitChargeState` or `handle3dsVerification`. GoPay is removing `return_url`
-   from the charge response, so the app should get it only from you.
-   According to the GoPay guide, `payment_secret` must not be stored, logged or put in a URL, and
-   it is valid for seven days, after which the gateway refuses it with a 403.
+3. **Set `callback.return_url`.** It is required: according to the GoPay guide an absolute `http` or
+   `https` URL with a host, at most 512 characters, without a fragment (`#…`). In our checks
+   production refused a `return_url` that is not HTTPS with a 403 when the payment was created,
+   while the sandbox accepted it. The GoPay
+   [overview](https://api-docs.gopay.com/en/docs/00-overview.md) asks for a site on a hostname over
+   HTTPS in development and production alike, and for an HTTPS `notification_url`. The 3DS screen
+   closes when the challenge comes back to `return_url` (see [3DS verification](#3ds-verification)),
+   so the URL does not have to serve anything to the app. A merchant without a website creates the
+   payment with `https://gopay.com/sdk/charge-return`, which the SDK exposes as
+   `GopaySDK.chargeReturnUrl`: the SDK closes its screen on it and never loads it.
+   `callback.notification_url` is optional and gets a simpler notification of its own, a `GET` with
+   the payment `id`; without it, that notification goes to the notification URL set up for your
+   eshop, if there is one.
+4. **Give the app `id`, `payment_secret` and the `callback.return_url`** you created the payment
+   with, over your own authenticated HTTPS channel, nothing else; `id` is the payment id the SDK
+   calls `paymentId`. The app passes the first two to `startPaymentSession` and the return URL to
+   `awaitChargeState` or `handle3dsVerification`. The gateway no longer sends `return_url` with
+   the charge, so the app gets it only from you. According to the GoPay guide, `payment_secret`
+   must not be stored, logged or put in a URL. It does not expire; an operation the payment's
+   state no longer allows, such as charging a paid payment, is refused, mostly with a 409.
 5. **Settle the payment on the server.** What the app reports is not proof of payment. GoPay
-   sends a `GET` to `notification_url` with the payment `id` on every state change; answer `204`
-   and read the payment with `GET /payments/{id}`. The GoPay guide treats this webhook as the
-   authoritative signal. A payment nobody charges times out, after one hour by default.
+   delivers `payments.*` events (`payments.paid`, `payments.canceled`, `payments.timeouted`) as
+   webhooks: a signed `POST` to the notification endpoint it sets up for your eshop through
+   `integration@gopay.com`, not to `notification_url`. It sends as webhooks only the event types set
+   up for your eshop, which you name in the same request
+   ([Events and webhooks](https://api-docs.gopay.com/en/docs/12-events-and-webhooks.md)).
+   Acknowledge with any `2xx`, verify the `X-GoPay-Signature` header as GoPay recommends, skip an
+   event whose `id` you have already processed, and read the payment with `GET /payments/{id}`: an
+   event carries only identifiers. The GoPay guide treats the webhook as the authoritative signal. A
+   payment nobody charges times out, after one hour by default.
 6. **Save a card, if you need to,** by exchanging the JWE from the card form for a permanent token
    with `POST /cards/tokens` (merchant scope `card:write`). Tokenization is off until GoPay enables
    it for you through `integration@gopay.com`. A JWE is single-use: it pays one charge or makes one
@@ -183,7 +198,7 @@ they belong on your server.
 The app can read the outcome too, with `getPaymentOutcome()` (see
 [Reading the result](#reading-the-result)): after it comes back to the foreground during a
 payment, or after a charge call ended with a network error. That is for the screen the user sees;
-what your server learns from the notification and `GET /payments/{id}` settles the order.
+what your server learns from the webhook and `GET /payments/{id}` settles the order.
 
 One payment is paid one way: in the app with the SDK, or on GoPay's hosted gateway, the address in
 the payment's `gw_url` (`gatewayUrl` in `PaymentDetails`). GoPay does not support both on the same
@@ -544,6 +559,13 @@ gets the payment ready while the customer is still choosing how to pay.
 | `handle3dsVerification(redirectUrl, returnUrl?, activity?)` | Managed WebView; waits for a screen to open from, then suspends until the challenge is answered, closed or found unreachable. Works after `close()` too: it sends nothing on the session |
 | `close()` | Wipes `payment_secret`, JWT; unregisters from the SDK. Ends a verification of the session that still waits for a screen, with `AUTH_PAYMENT_SESSION_CLOSED`; a challenge already on screen stays |
 
+According to the GoPay guide ([QR Payment](https://api-docs.gopay.com/en/docs/08-qr-payment.md)),
+a QR is available only for payments in CZK and EUR, the gateway refuses it for another currency
+with HTTP 409, and requesting it extends the payment's timeout to four days without changing its
+state. A transfer creates no charge the app can wait for: GoPay charges the payment when the money
+arrives, your backend learns it from the `payments.paid` webhook, and the app reads the state with
+`getStatus()`.
+
 `getWalletInfo()` and `chargeWithWallet()` are the wallet's names shared with the iOS SDK;
 `getGooglePayInfo()` and `chargeWithGooglePay()` do the same and are deprecated since 3.0.
 
@@ -861,17 +883,17 @@ val finalState = session.awaitChargeState(AwaitChargeOptions(returnUrl = returnU
 
 ### 3DS verification
 
-`handle3dsVerification(redirectUrl, returnUrl)` opens the challenge in an SDK-managed
-WebView, from the screen in front, and suspends; with no screen in front it waits for one (see
-[The screen the SDK opens from](#the-screen-the-sdk-opens-from)). Pass `returnUrl` the address your backend created the payment with
-(`callback.return_url`), which the app gets from its backend together with `payment_id` and
-`payment_secret`. GoPay is removing `return_url` from the charge response, so do not rely on it
-there. The ACS comes back to the address once the user has answered. Without a usable one (null,
-blank, or not an `http(s)` address with a host) the SDK waits for `GopaySDK.chargeReturnUrl` instead, and then the payment has to
-have been created with that address. The return URL should carry no fragment (`#…`): what the
-gateway appends lands in front of it, and the address no longer matches. The challenge ends when
-the WebView navigates to your `return_url` or to an address that continues it with `/`, `?`, `#`
-or `&`; `https://shop.example/ret` is not matched by `https://shop.example/return`. The call has
+`handle3dsVerification(redirectUrl, returnUrl)` opens the challenge in an SDK-managed WebView, from
+the screen in front, and suspends; with no screen in front it waits for one (see
+[The screen the SDK opens from](#the-screen-the-sdk-opens-from)). Pass `returnUrl` the address your
+backend created the payment with (`callback.return_url`), which the app gets from its backend
+together with `payment_id` and `payment_secret`; the charge response does not carry it. The ACS
+comes back to the address once the user has answered. Without a usable one (null, blank, or not an
+`http(s)` address with a host) the SDK waits for `GopaySDK.chargeReturnUrl` instead, and then the
+payment has to have been created with that address. The return URL should carry no fragment (`#…`):
+what the gateway appends lands in front of it, and the address no longer matches. The challenge ends
+when the WebView navigates to your `return_url` or to an address that continues it with `/`, `?`,
+`#` or `&`; `https://shop.example/ret` is not matched by `https://shop.example/return`. The call has
 three ends, not two:
 
 - **Answered** — the ACS navigates to the return URL, which the WebView intercepts without
@@ -920,7 +942,7 @@ val finalState = session.getChargeState()
 A charge comes back `REQUESTED` or `PROCESSING` and is decided later; only `SUCCEEDED` and
 `FAILED` are results, `ACTION_REQUIRED` means a 3DS challenge is waiting, and `UNKNOWN` is a state
 this SDK does not know, to be treated like `PROCESSING`. The GoPay guide recommends asking once a
-second and treating the notification it sends your backend as the authoritative signal
+second and treating the webhook it sends your backend as the authoritative signal
 ([Payment states and lifecycle](https://api-docs.gopay.com/en/docs/02-payment-lifecycle.md)).
 There are two ways to wait for the result; both work after any of the `charge*` methods.
 
@@ -960,7 +982,7 @@ forms of the message. `REQUESTED`, `PROCESSING`, `UNKNOWN` and an `ACTION_REQUIR
 new address (none, empty, or one already reported) are waited out as undecided; when they last
 past `initialTimeoutMs`, counted from the call, the read on the deadline decides, and a charge
 still undecided there throws `PAYMENT_TIMEOUT` (`PAYMENT_007`) with that state on `chargeState`.
-The gateway may still decide it, so read the state again or wait for your backend's notification
+The gateway may still decide it, so read the state again or wait for your backend's webhook
 rather than offering a new payment; the SDK does not pass this code to `errorCallback`, as nothing
 failed. A 3DS challenge takes as long as the user takes, so it is not timed: for each new, non-empty
 `redirect_url` the call reports it through `onActionRequired` and, in `ThreeDSMode.AUTOMATIC`,
@@ -1028,7 +1050,7 @@ charge only while the payment is still open:
 
 `payment` is the whole answer, as `getStatus()` returns it, and `charge` the charge in it, which
 carries only its `id` and `state`; read `getChargeState()` for its `failReason`. A payment that
-does not exist throws `PAYMENT_012`. The notification to your backend stays the authoritative
+does not exist throws `PAYMENT_012`. The webhook to your backend stays the authoritative
 signal.
 
 ### Rotation and process death
@@ -1051,7 +1073,7 @@ the SDK keeps nothing on disk. Three things follow:
   `initialize` has run and an Activity has resumed, which `Application.onCreate` takes care of. Keep the payment `id` in saved state
   (`SavedStateHandle`, `onSaveInstanceState`), never `payment_secret`, and when your screen comes
   back with an `id` but no result, ask your backend for the payment's state before offering to pay
-  again. Your backend learns it from the notification and `GET /payments/{id}`. When the system
+  again. Your backend learns it from the webhook and `GET /payments/{id}`. When the system
   destroys only the 3DS screen in the background and your process lives on, the call does not
   return either, and a verification started meanwhile fails with `PAYMENT_008`; cancelling the
   call's coroutine ends it.
@@ -1333,17 +1355,22 @@ calls the Google Pay API.
 ### Setting up Google Pay
 
 According to the GoPay guide
-([Google Pay, Sandbox testing](https://api-docs.gopay.com/en/docs/07-google-pay.md)), nothing has
-to be set up on Google's side in the sandbox: the gateway answers with the `TEST` environment, no
-merchant identifier or release signing is needed, and Google Pay shows dummy payment methods under
-an unverified-merchant banner. Production works only once your app and GoPay are set up for it. The
-steps are in the GoPay guide,
-[Google Pay, App setup](https://api-docs.gopay.com/en/docs/07-google-pay.md); in short, you
-register the app in the [Google Pay & Wallet Console](https://pay.google.com/business/console),
-submit it for approval with screenshots from a build signed with your release key, and send your
-Google merchant identifier to GoPay through `integration@gopay.com`. Before you submit, go through
-Google's [Integration checklist](https://developers.google.com/pay/api/android/guides/test-and-deploy/integration-checklist)
-and [Request production access](https://developers.google.com/pay/api/android/guides/test-and-deploy/request-prod-access).
+([Setting up Google Pay](https://api-docs.gopay.com/en/docs/07-google-pay-setup.md)), nothing has to
+be set up on Google's side in the sandbox: the app does not have to be signed with the release key,
+Google Pay runs in its `TEST` environment, and it shows test payment methods under an
+unverified-merchant banner. Production works only once Google has approved the app; the steps are in
+the same guide, under "In the merchant's application – production". In short, you create an account
+in the [Google Pay & Wallet Console](https://pay.google.com/business/console) under the Google
+account that owns the app on Google Play, send its Merchant ID to GoPay through
+`integration@gopay.com`, add the app with the **Gateway** integration type, attach screenshots taken
+in the app with Google Pay on the sandbox and submit it for approval, and after the approval let
+GoPay know at `integration@gopay.com`. The production version of the app is signed with the release
+key. How the app pays is in GoPay's
+[Paying with Google Pay](https://api-docs.gopay.com/en/docs/07-google-pay.md). Before you submit, go
+through Google's
+[Integration checklist](https://developers.google.com/pay/api/android/guides/test-and-deploy/integration-checklist)
+and
+[Request production access](https://developers.google.com/pay/api/android/guides/test-and-deploy/request-prod-access).
 
 The SDK has no Google Pay settings of its own: the environment (`TEST` or `PRODUCTION`), the card
 networks, the amount and the tokenization parameters come from the gateway for each payment
@@ -1415,7 +1442,7 @@ per-payment flow; what a `NETWORK_*` code means for the payment is under
 | `PAYMENT_NOT_FOUND` | HTTP 404 from a charge, `getChargeState`, `awaitChargeState`, `getStatus` or `getPaymentOutcome`: the payment or its charge does not exist, or the session's token has no access to the payment |
 | `PAYMENT_CHARGE_ALREADY_EXISTS` | HTTP 409 from a charge: the payment already has a charge, e.g. after a double tap; read it instead of charging again |
 | `PAYMENT_DECLINED` | `awaitChargeState` saw the charge end `FAILED`; the charge is on `chargeState`, with `failReason` when the gateway sends one, which the message then repeats. A retry needs a new payment |
-| `PAYMENT_TIMEOUT` | `awaitChargeState` saw the charge stay undecided (`REQUESTED`/`PROCESSING`/`UNKNOWN`, or `ACTION_REQUIRED` without a new address) for the whole `initialTimeoutMs`; the last state is on `chargeState`. Not a failure and not passed to `errorCallback`: read the state again or wait for the notification |
+| `PAYMENT_TIMEOUT` | `awaitChargeState` saw the charge stay undecided (`REQUESTED`/`PROCESSING`/`UNKNOWN`, or `ACTION_REQUIRED` without a new address) for the whole `initialTimeoutMs`; the last state is on `chargeState`. Not a failure and not passed to `errorCallback`: read the state again or wait for the webhook on your backend |
 | `VALIDATION_INVALID_INPUT` | Invalid input: an empty `paymentId` / `paymentSecret`, a card that fails the PAN / month / year / CVV rules in `encryptCardData`, a card form whose data is not valid, or `awaitChargeState` with a non-positive interval or timeout |
 | `VALIDATION_CARD_FORM_EMPTY` | `submitCardForm` on a card form that holds no card: none is on screen, or all its fields are empty |
 | `CONFIG_SDK_NOT_INITIALIZED` | `getInstance()`, and so any call on the instance, before `initialize`. Not `GopaySDK.isWalletAvailable()`, which answers `false` |
@@ -1484,7 +1511,7 @@ failed. What to do depends on the call that threw it.
   the gateway and its result is not known yet. Read the state again with `getChargeState()` or
   `awaitChargeState` once the connection is back, and do not offer a new payment: the customer may
   already have paid. If the app cannot get through, your backend learns the result from the
-  notification on `notification_url`.
+  webhook.
 - **The charge call itself** (`chargeWithEncryptedCard`, `chargeWithCardToken`,
   `chargeWithWallet`, `charge`). Before it sends the charge, the SDK fetches the browser data and,
   when the payment token has expired, a new token, so the error may come from before the charge
@@ -1835,7 +1862,7 @@ the response enums and the card form theme.
 | Closing the Google Pay sheet or the 3DS challenge threw `CancellationException` | `PAYMENT_CANCELLED` (`PAYMENT_011`); a `CancellationException` now comes only from cancelling your own coroutine, which also closes the 3DS challenge |
 | `HttpErrorContext` had four properties | It gains `gatewayError`, the gateway's error body, as a fifth with a default; source that uses it compiles as before, only code compiled against 1.x has to be rebuilt |
 | Codes in `GopayErrorCodes` that the SDK never throws | Deprecated: neither SDK throws them, and 3.0 removes them; ERROR_CODES marks each |
-| `charge.returnUrl` was the address to pass `handle3dsVerification` | Deprecated: GoPay is removing `return_url` from the charge response, so do not rely on it. Pass the `callback.return_url` your backend created the payment with |
+| `charge.returnUrl` was the address to pass `handle3dsVerification` | Deprecated: the charge response no longer carries `return_url`. Pass the `callback.return_url` your backend created the payment with |
 
 ### Card encryption
 
@@ -1970,8 +1997,8 @@ A checklist for a secure release. The same list, in the same order, is in the iO
 - According to the GoPay guide
   ([PCI DSS scope](https://api-docs.gopay.com/en/docs/01-security.md)), an integration where the
   GoPay SDK collects and encrypts the card and your code handles only the resulting JWE or card
-  token qualifies for SAQ-A; if your code collects the card itself and builds the JWE, it is in
-  SAQ-D scope. Confirm your own scope with GoPay at `integration@gopay.com`.
+  token qualifies for SAQ-A. Your code must not collect card data itself or build the JWE: the
+  GoPay client SDK is the only supported source of a JWE.
 
 ## Operational data
 
