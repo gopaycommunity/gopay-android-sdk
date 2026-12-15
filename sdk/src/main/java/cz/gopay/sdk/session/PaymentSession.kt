@@ -255,10 +255,9 @@ class PaymentSession internal constructor(
                 // The caller's coroutine was cancelled; that is not a credentials problem.
                 throw e
             } catch (e: GopaySDKException) {
-                // Only the gateway turning the pair down means the credentials are bad: 400, 401,
-                // or 403 for a payment_secret past its seven days. A 5xx, another 4xx or a
-                // transport failure keeps the code apiCall gave it, so a host that is merely
-                // offline is not told to fetch a new payment.
+                // Only the gateway turning the pair down means the credentials are bad: 400, 401
+                // or 403. A 5xx, another 4xx or a transport failure keeps the code apiCall gave it,
+                // so a host that is merely offline is not told to fetch a new payment.
                 val context = e.httpContext
                 if (context != null && context.statusCode in setOf(400, 401, 403)) {
                     throw GopaySDKException(
@@ -488,7 +487,8 @@ class PaymentSession internal constructor(
      *   [AwaitChargeOptions.initialTimeoutMs], counted from the call, the read on the deadline
      *   decides: still one of them throws [GopayErrorCodes.PAYMENT_TIMEOUT], with that state on
      *   [GopaySDKException.chargeState]. The gateway may still decide the charge, so read
-     *   [getChargeState] or wait for your backend's notification before offering a new payment;
+     *   [getChargeState] or wait for the webhook GoPay sends your backend before offering a new
+     *   payment;
      * - `ACTION_REQUIRED` with a non-empty `redirect_url` not seen before calls
      *   [AwaitChargeOptions.onActionRequired] and, in [ThreeDSMode.AUTOMATIC], runs
      *   [handle3dsVerification] with [AwaitChargeOptions.returnUrl], on
@@ -835,8 +835,8 @@ class PaymentSession internal constructor(
      *
      * @param returnUrl the address your backend created the payment with, as
      *        `callback.return_url`; the app gets it from its backend together with `payment_id`
-     *        and `payment_secret`. GoPay is removing `return_url` from the charge response, so do
-     *        not rely on it there. The challenge counts as answered once the WebView navigates to
+     *        and `payment_secret`. The charge response does not carry `return_url`, so do not
+     *        look for it there. The challenge counts as answered once the WebView navigates to
      *        it or to an address that continues it with `/`, `?`, `#` or `&`. When it is null,
      *        blank or not an `http(s)` address with a host, the SDK
      *        waits for [cz.gopay.sdk.GopaySDK.chargeReturnUrl] instead, and then the payment

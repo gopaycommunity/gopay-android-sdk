@@ -461,8 +461,8 @@ class CheckoutController internal constructor(private val services: CheckoutServ
         return try {
             val charge = current.awaitChargeState(
                 AwaitChargeOptions(
-                    // The address the payment was created with, not the charge response's, which
-                    // GoPay is removing.
+                    // The address the payment was created with; the charge response does not
+                    // carry one.
                     returnUrl = paymentReturnUrl,
                     onStateChange = { state ->
                         lastRead = state

@@ -87,7 +87,7 @@ object MerchantBackendSimulator {
                 "callback", JSONObject()
                     .put("notification_url", "https://example.com/gopay/notify")
                     // Returned to the app as CreatedPayment.returnUrl, which the demo passes to
-                    // handle3dsVerification; GoPay is removing it from the charge response. A real
+                    // handle3dsVerification; the charge response does not carry it. A real
                     // backend puts its own address here; the SDK constant is also what the
                     // WebView falls back to without one. The gateway accepts only an absolute
                     // http(s) return_url.

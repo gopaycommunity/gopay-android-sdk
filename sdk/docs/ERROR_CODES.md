@@ -65,7 +65,6 @@ The callback runs on whatever thread the failing call ends on, not necessarily t
 - **Common Causes**:
   - Pair belongs to a different environment
   - Payment already closed or expired on the gateway
-  - `payment_secret` older than seven days, which the gateway refuses with a 403 according to the GoPay guide
   - A `scope` the gateway does not accept for payment credentials, passed to `startPaymentSession` (only `payment:read` and `payment:charge` are)
 - **Developer Action**:
   - Re-fetch the pair from your merchant backend
@@ -276,9 +275,9 @@ The callback runs on whatever thread the failing call ends on, not necessarily t
   - Gateway load
 - **Developer Action**:
   - Not a failed payment: the gateway may still decide it. Do not offer a new payment right away
-  - Read `getChargeState()` again, or call `awaitChargeState()` again, or wait for the notification GoPay sends your backend (`notification_url`), which the GoPay guide treats as the authoritative signal
+  - Read `getChargeState()` again, or call `awaitChargeState()` again, or wait for the `payments.*` webhook GoPay sends your backend, which the GoPay guide treats as the authoritative signal
 - **A charge may exist**: Yes: the charge exists and is still undecided
-- **Safe to retry**: Do not charge again: keep reading the state, or wait for the notification to your backend
+- **Safe to retry**: Do not charge again: keep reading the state, or wait for the webhook to your backend
 - **Note**: thrown by both SDKs since 2.1, and not reported through `errorCallback`, like `PAYMENT_011`: nothing failed. The read on the deadline decides: a charge still undecided there is this code, one that moved is handled as that state
 
 ### PAYMENT_008: Verification Already In Progress

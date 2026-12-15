@@ -171,7 +171,7 @@ class PaymentSessionTransportTest {
         val cases = listOf<Pair<() -> retrofit2.Response<TokenResponse>, String>>(
             { httpError(400) } to GopayErrorCodes.AUTH_PAYMENT_CREDENTIALS_INVALID,
             { httpError(401) } to GopayErrorCodes.AUTH_PAYMENT_CREDENTIALS_INVALID,
-            // A payment_secret past its seven days, per the GoPay guide.
+            // The gateway may also turn the pair down with a 403.
             { httpError(403) } to GopayErrorCodes.AUTH_PAYMENT_CREDENTIALS_INVALID,
             { httpError(404) } to GopayErrorCodes.NETWORK_CLIENT_ERROR,
             { httpError(429) } to GopayErrorCodes.NETWORK_CLIENT_ERROR,

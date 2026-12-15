@@ -10,7 +10,7 @@ package cz.gopay.sdk.model
  * public so that a test can build the value a session returns, see
  * [cz.gopay.sdk.session.PaymentSessionApi]; it takes the [outcome] as given and does not check
  * it against the [payment]. The [charge] is always the payment's own. It is what the app knows,
- * not proof of payment: your backend settles the order from the notification GoPay sends it.
+ * not proof of payment: your backend settles the order from the webhook GoPay sends it.
  */
 class PaymentOutcome(
     val outcome: Outcome,

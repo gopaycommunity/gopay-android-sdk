@@ -91,8 +91,8 @@ object GopayErrorCodes {
      * without a new address, for the whole initial timeout of
      * [cz.gopay.sdk.session.PaymentSession.awaitChargeState]; the state the deadline read
      * returned is on [GopaySDKException.chargeState]. Not a failed payment: the gateway may
-     * still decide it. Read `getChargeState()` or wait for the payment notification on your
-     * backend before offering a new payment. Never passed to `errorCallback`, like
+     * still decide it. Read `getChargeState()` or wait for the webhook GoPay sends your backend
+     * before offering a new payment. Never passed to `errorCallback`, like
      * [PAYMENT_CANCELLED]: nothing failed.
      */
     const val PAYMENT_TIMEOUT = "PAYMENT_007"

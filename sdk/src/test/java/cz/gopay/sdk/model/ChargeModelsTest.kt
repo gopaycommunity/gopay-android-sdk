@@ -184,7 +184,7 @@ class ChargeModelsTest {
 
     @Test
     fun `a charge decodes the same with, without, with a null and with a blank return_url`() {
-        // 3.0 no longer reads the field GoPay is removing; whatever comes in it is ignored.
+        // 3.0 does not read the field the gateway no longer sends; whatever comes in it is ignored.
         val sdkAdapter = NetworkModule.moshi.adapter(ChargePaymentResponse::class.java)
 
         for (json in listOf(jsonWithoutReturnUrl, jsonWithNullReturnUrl, jsonWithBlankReturnUrl)) {

@@ -250,9 +250,9 @@ data class ChargeAction(
  * `Payment-Charge-Status-Response` in Payments.yaml. Instrument details and follow-up action
  * are absent in early states, and `fail_reason` is only present when `state == FAILED`.
  *
- * The `return_url` the charge response used to repeat is not read: GoPay is removing it. The
- * address [cz.gopay.sdk.session.PaymentSession.handle3dsVerification] needs is the one your
- * backend created the payment with, `callback.return_url`.
+ * The `return_url` the charge response used to repeat is not read: the gateway no longer sends
+ * it. The address [cz.gopay.sdk.session.PaymentSession.handle3dsVerification] needs is the one
+ * your backend created the payment with, `callback.return_url`.
  */
 data class ChargePaymentResponse(
     val id: String,
