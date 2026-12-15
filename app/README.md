@@ -59,9 +59,9 @@ Under it, on the main screen:
 
 - **3DS challenge on charge** picks the `challengePreference` every charge sends.
 - **Payment amount** picks what every payment of both surfaces charges: 1 Kč (default) or
-  1 000 Kč. The checkout's demo discount follows it. With 1 000 Kč and a card GoPay marks for a
-  challenge, `4111 1111 1111 1111` or `5443 2280 0024 0128` (12/28, 123), the sandbox can show the
-  3DS challenge; it may still let the payment through without one (see
+  1 000 Kč. The checkout's demo discount follows it. GoPay told us that the sandbox asks for a 3DS
+  challenge on the card `5443 2280 0024 0128` (12/28, 123) on a payment of more than 800 CZK or
+  30 EUR, so try 1 000 Kč with that card (see
   [Testing on the sandbox](../README.md#testing-on-the-sandbox) in the SDK README). Only the
   sandbox offers the choice; against production or a development gateway every payment is 1 Kč.
 
