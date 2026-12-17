@@ -11,12 +11,15 @@ activityCompose = "1.8.0"
 composeBom = "2025.05.01"
 materialIconsVersion = "1.5.4"
 zxingCore = "3.5.3"
-# The SDK module pins the same line in its build file.
+# One coroutines line for the SDK and the demo; the SDK publishes it as a dependency.
 kotlinxCoroutines = "1.7.3"
 # Mockito 5: its default mock maker is inline (the demo mocks the final PaymentSession) and its
 # Byte Buddy supports the JDK 21 the CI image runs. No mockito-kotlin: 5.x needs JVM target 11,
-# the demo compiles for 1.8. The SDK module still tests with Mockito 4.
+# the demo compiles for 1.8.
 mockito = "5.14.2"
+# The SDK module still tests with Mockito 4 and mockito-kotlin 4.
+mockitoSdk = "4.11.0"
+mockitoKotlinSdk = "4.1.0"
 nmcp = "1.6.2"
 
 [libraries]
@@ -37,8 +40,12 @@ androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit
 androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
 # Demo app only — renders the bank-transfer QR payload the gateway returns as a scannable bitmap.
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
+kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 mockito-core = { group = "org.mockito", name = "mockito-core", version.ref = "mockito" }
+mockito-core-sdk = { group = "org.mockito", name = "mockito-core", version.ref = "mockitoSdk" }
+mockito-kotlin-sdk = { group = "org.mockito.kotlin", name = "mockito-kotlin", version.ref = "mockitoKotlinSdk" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

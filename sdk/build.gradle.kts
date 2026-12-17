@@ -9,6 +9,14 @@ plugins {
     alias(libs.plugins.nmcp)
 }
 
+// The coordinates come from sdk/gradle.properties; the release commit sets sdk.version there and
+// the publish workflow passes it again as -Psdk.version. A build without one of them still builds,
+// with "unspecified" in its place, but publishing it fails instead of stamping a made-up version.
+fun sdkProperty(name: String): String? = (findProperty(name) as String?)?.takeIf { it.isNotBlank() }
+val sdkVersion = sdkProperty("sdk.version")
+val sdkGroupId = sdkProperty("sdk.groupId")
+val sdkArtifactId = sdkProperty("sdk.artifactId")
+
 android {
     namespace = "cz.gopay.sdk"
     compileSdk = 35
@@ -19,8 +27,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
         
-        val versionName = project.findProperty("sdk.version") as String? ?: "1.0.0"
-        buildConfigField("String", "VERSION_NAME", "\"$versionName\"")
+        buildConfigField("String", "VERSION_NAME", "\"${sdkVersion ?: "unspecified"}\"")
     }
 
     buildTypes {
@@ -77,9 +84,9 @@ tasks.withType<Test>().configureEach {
 publishing {
     publications {
         create<MavenPublication>("release") {
-            groupId = project.findProperty("sdk.groupId") as String? ?: "cz.gopay"
-            artifactId = project.findProperty("sdk.artifactId") as String? ?: "sdk"
-            version = project.findProperty("sdk.version") as String? ?: "1.0.0"
+            groupId = sdkGroupId ?: "unspecified"
+            artifactId = sdkArtifactId ?: "unspecified"
+            version = sdkVersion ?: "unspecified"
 
             afterEvaluate {
                 from(components["release"])
@@ -142,6 +149,22 @@ signing {
     sign(publishing.publications["release"])
 }
 
+// Publishing without the coordinates fails before anything is written, here or to Maven Central.
+val missingCoordinates = listOf(
+    "sdk.version" to sdkVersion,
+    "sdk.groupId" to sdkGroupId,
+    "sdk.artifactId" to sdkArtifactId
+).filter { it.second == null }.map { it.first }
+tasks.withType<AbstractPublishToMaven>().configureEach {
+    doFirst {
+        if (missingCoordinates.isNotEmpty()) {
+            throw GradleException(
+                "Not publishing: ${missingCoordinates.joinToString()} not set (sdk/gradle.properties or -P)."
+            )
+        }
+    }
+}
+
 // Custom tasks for publishing
 tasks.register("publishToLocalRepo") {
     group = "publishing"
@@ -155,14 +178,10 @@ tasks.register("showPublishingInfo") {
     description = "Shows the current publishing configuration"
     
     doLast {
-        val groupId = project.findProperty("sdk.groupId") as String? ?: "cz.gopay"
-        val artifactId = project.findProperty("sdk.artifactId") as String? ?: "sdk"
-        val version = project.findProperty("sdk.version") as String? ?: "1.0.0"
-        
         println("=== GoPay SDK Publishing Configuration ===")
-        println("Group ID: $groupId")
-        println("Artifact ID: $artifactId")
-        println("Version: $version")
+        println("Group ID: ${sdkGroupId ?: "not set"}")
+        println("Artifact ID: ${sdkArtifactId ?: "not set"}")
+        println("Version: ${sdkVersion ?: "not set"}")
         println("Namespace: ${android.namespace}")
         println("================================")
     }
@@ -180,8 +199,8 @@ dependencies {
     implementation("com.squareup.moshi:moshi-kotlin:1.15.0")
     
     // Coroutines dependency
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
 
     // Google Pay
     implementation("com.google.android.gms:play-services-wallet:19.4.0")
@@ -206,10 +225,10 @@ dependencies {
     testImplementation(libs.junit)
     // Retrofit test dependencies
     testImplementation("com.squareup.retrofit2:retrofit-mock:2.9.0")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
+    testImplementation(libs.kotlinx.coroutines.test)
     // Mockito dependencies for unit testing
-    testImplementation("org.mockito:mockito-core:4.11.0")
-    testImplementation("org.mockito.kotlin:mockito-kotlin:4.1.0")
+    testImplementation(libs.mockito.core.sdk)
+    testImplementation(libs.mockito.kotlin.sdk)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
