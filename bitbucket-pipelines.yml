@@ -47,6 +47,9 @@ definitions:
                   - gradle
                   - robolectric
               script:
+                  # Fetches the runtimes with retries before the tests, which would otherwise
+                  # fetch them one attempt per test.
+                  - scripts/fetch-robolectric-runtimes.sh
                   - ./gradlew test
               artifacts:
                   - sdk/build/reports/jacoco/**
