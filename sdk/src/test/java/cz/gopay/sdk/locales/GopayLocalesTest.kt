@@ -192,6 +192,42 @@ class GopayLocalesTest {
         }
     }
 
+    /**
+     * The labels the customer reads first, in every built-in language, word for word. The same
+     * table is in the iOS SDK's `GopayLocalesTests`, so a text changed on one platform fails here
+     * until both carry it. The other fields are checked only for being there.
+     */
+    @Test
+    fun builtIn_keyLabelsReadAsTheyDoOnIos() {
+        val expected = mapOf(
+            "bg" to listOf("Номер на картата", "Валидност", "CVV", "Плати"),
+            "cs" to listOf("Číslo karty", "Platnost", "CVV", "Zaplatit"),
+            "de" to listOf("Kartennummer", "Gültigkeit", "CVV", "Bezahlen"),
+            "en" to listOf("Card number", "Expiration date", "CVV", "Pay"),
+            "es" to listOf("Número de Tarjeta", "Fecha de vencimiento", "CVV", "Pagar"),
+            "et" to listOf("Kaardi number", "Aegumiskuupäev", "CVV", "Maksa"),
+            "fr" to listOf("Numéro de carte", "Validité", "CVV", "Payer"),
+            "hr" to listOf("Broj kartice", "Važenje", "CVV", "Plati"),
+            "hu" to listOf("Kártyaszám", "Érvényesség", "CVV", "Fizet"),
+            "it" to listOf("Numero di carta", "Validità", "CVV", "Paga"),
+            "lt" to listOf("Kortelės numeris", "Galiojimo data", "CVV", "Moketi"),
+            "lv" to listOf("Kartes numurs", "Derīguma termiņš", "CVV", "Maksāt"),
+            "nl" to listOf("Kaartnummer", "Vervaldatum", "CVV", "Betalen"),
+            "pl" to listOf("Numer karty", "Ważność", "CVV", "Zapłać"),
+            "pt" to listOf("Número do cartão", "Data de validade", "CVV", "Pagar"),
+            "ro" to listOf("Numărul cardului", "Valabilitate", "CVV", "Plătește"),
+            "ru" to listOf("Номер карты", "Срок действия", "CVV", "Оплатить"),
+            "sk" to listOf("Číslo karty", "Platnosť", "CVV", "Zaplatiť"),
+            "sl" to listOf("Številka kartice", "Veljavnost", "CVV", "Plačaj"),
+            "uk" to listOf("Номер картки", "Термін дії", "CVV", "Сплатити"),
+        )
+        assertEquals(expected.keys, GopayLocales.builtIn.keys)
+        expected.forEach { (code, labels) ->
+            val s = GopayLocales.builtIn.getValue(code)
+            assertEquals("Locale '$code'", labels, listOf(s.panLabel, s.expLabel, s.cvvLabel, s.pay))
+        }
+    }
+
     @Test
     fun defaultLocaleConstant_hasBuiltInEntry() {
         assertNotNull(GopayLocales.builtIn[GopayLocales.DEFAULT_LOCALE])
