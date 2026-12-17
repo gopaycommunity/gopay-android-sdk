@@ -13,9 +13,8 @@ import cz.gopay.sdk.GopaySDK
  * and only while the host has debug logging on, the same condition the error path uses, so a
  * release build stays quiet. The iOS SDK reports the same things the same way.
  *
- * The card form calls it when the host's theme and the system disagree about dark mode. The other
- * callers live on the 3DS work that builds on top of this branch, the browser data and the charge
- * response adapter, and their tests use the seam below.
+ * Callers across the SDK use it: the network and telemetry layers, the models' adapters, the card
+ * form and its encryption, the payment session and the 3DS screen. Their tests use the seam below.
  */
 internal object SdkLog {
     const val TAG = "GopaySDK"
@@ -23,7 +22,7 @@ internal object SdkLog {
     /**
      * Where warnings go. Replaced in unit tests, which run without the Android runtime, to
      * collect the messages instead of writing them to Logcat. The tests that do so live with the
-     * callers, on the branch that stands on this one.
+     * callers.
      */
     @VisibleForTesting
     internal var warnSink: (String) -> Unit = { message ->

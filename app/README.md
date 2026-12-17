@@ -12,8 +12,10 @@ emulator.
 - Reading payment status, charge state, Google Pay info and QR payment info through the session.
 - Encrypting card data into a JWE via `PaymentCardForm`, including live form-locale switching.
 - Charging via a card token (`chargeWithCardToken`), the encrypted card directly
-  (`chargeWithEncryptedCard`), or managed Google Pay (`chargeWithGooglePay`), each with 3DS
+  (`chargeWithEncryptedCard`), or managed Google Pay (`chargeWithWallet`), each with 3DS
   handling.
+- A realistic **demo checkout** with every payment method, described in
+  [Demo checkout](#demo-checkout).
 
 ## Prerequisites
 
@@ -59,7 +61,8 @@ Under it, on the main screen:
 
 - **3DS challenge on charge** picks the `challengePreference` every charge sends.
 - **Payment amount** picks what every payment of both surfaces charges: 1 Kč (default) or
-  1 000 Kč. The checkout's demo discount follows it. GoPay told us that the sandbox asks for a 3DS
+  1 000 Kč. The checkout's demo discount follows it. Both amounts end in `00`, which the sandbox
+  authorises; an amount ending in `04` it declines. GoPay told us that the sandbox asks for a 3DS
   challenge on the card `5443 2280 0024 0128` (12/28, 123) on a payment of more than 800 CZK or
   30 EUR, so try 1 000 Kč with that card (see
   [Testing on the sandbox](../README.md#testing-on-the-sandbox) in the SDK README). Only the
@@ -67,6 +70,53 @@ Under it, on the main screen:
 
 `gopay.demo.clientSecret` is a merchant secret, used only by the simulated backend. A real app
 never carries one.
+
+## Demo checkout
+
+A deliberately ordinary-looking checkout (`CheckoutDemoActivity`, `CheckoutScreen`,
+`CheckoutController`) for a fictional shop, with a real cart total, that exercises every payment
+method the SDK offers:
+
+- **Credit or debit card**: `PaymentCardForm` (themed to match the shop) → `submitCardForm()` → a
+  JWE → `chargeWithEncryptedCard()`. The PAN never touches this app's code.
+- **Google Pay**: `chargeWithWallet()`, the wallet name shared with the iOS demo. The row follows
+  the device check alone (`GopaySDK.isWalletAvailable()`). The checkout does not ask the gateway
+  for the wallet's configuration when it opens: `chargeWithWallet()` fetches it once the customer
+  has picked Google Pay, and a payment the wallet cannot pay is a banner on the same payment.
+- **Saved card**: a known test card encrypted with `encryptCardData()`, tokenized by
+  `MerchantBackendSimulator` (simulating your server's `POST /cards/tokens`), then charged with
+  `chargeWithCardToken()`.
+- **Bank transfer**: `getQrPaymentInfo(QrCodeFormat.PNG)` rendered as a scannable QR code plus
+  account details, with a **Share** button that hands the QR image and a text summary to the
+  system share sheet.
+
+The checkout creates its payment and starts the session **when it opens**, as the web does, so
+the SDK has the payment ready before the customer pays. Until then **Pay** is disabled, and it
+never creates a payment itself; if opening fails, a banner with **Try again** opens it again.
+Leaving without paying closes the session and nothing else: the payment stays `CREATED` and the
+gateway times it out after an hour. The checkout's state lives in a `ViewModel`
+(`CheckoutHolder`), so a payment under way survives a rotation.
+
+**Pay** runs every card-based method on the checkout's session through the same tail: charge,
+then `awaitChargeState()`, which polls `getChargeState()` once a second, presents the verification
+screen whenever the charge carries a new 3DS `action.redirectUrl`, and returns the charge once it
+is `SUCCEEDED`. A charge that ended `FAILED` arrives as `PAYMENT_006` with the charge attached;
+one still undecided after 30 seconds as `PAYMENT_007`. The result screen shows success, failure
+(with "Try another method"), or pending (with a manual refresh that waits again), plus a
+collapsible "Developer details" dump of the last `ChargePaymentResponse`.
+
+A payment is single-use. After a decline the checkout closes the session and opens a new payment
+at once, behind the result screen; the footer shows the number of the payment the checkout holds.
+An error from before a charge existed, such as a closed Google Pay sheet or a refused charge call,
+is a banner on the same payment. After a closed 3DS challenge or a charge call whose answer was
+lost, the checkout reads `getPaymentOutcome()` before it offers anything: a paid payment is the
+result, a charge still waiting for 3DS is finished with `awaitChargeState()`, and only a failed
+charge or a challenge the customer closed themselves gets a new payment. The bank transfer details
+are read on the same payment, which can still be paid by card afterwards.
+
+The **language picker** for the card form's labels sits inside the "Credit or debit card" row.
+Twenty built-in languages plus a custom locale (`"xx"`, registered in `DemoConfig.kt`) are
+selectable there.
 
 ## SDK source
 

@@ -149,9 +149,10 @@ exists only on the gateway it was created on.
 
 1. **Get a merchant access token** with `POST /oauth2/token`, `grant_type=client_credentials`, your
    merchant `client_id` and `client_secret` as basic auth and the scopes you need: `payment:write`
-   and `payment:read`, plus `card:write` to save cards. The token is currently valid for 15
-   minutes; read `expires_in` rather than counting on it. The client secret stays on your server;
-   the app never sees it.
+   and `payment:read`, plus `card:write` to save cards. The token is a JWT, currently valid for 15
+   minutes. The response gives its lifetime in seconds as `expires_in`, and the JWT carries the
+   expiry as its `exp` claim, which the GoPay guide recommends reading to schedule the refresh. The
+   client secret stays on your server; the app never sees it.
 2. **Create the payment** with `POST /eshops/{goid}/payments`, under that token with the
    `payment:write` scope. The body needs `amount`, `currency`, `order_number`, `customer` and
    `callback`. `amount` is an integer in the currency's minor unit: 100.00 CZK is `10000`.
@@ -1401,22 +1402,26 @@ when you have been given a gateway that is neither — see
 ## Testing on the sandbox
 
 The sandbox is `GopayEnvironment.SANDBOX`, with its host in the table above; it moves no money.
-GoPay's
-[test card table](https://help.gopay.com/en/articles/16847061-making-payments-in-the-test-environment)
-lists cards for its test environment, where the result of a card payment depends on the amount;
-any CVV and any expiry in the future work there. These two were tested there with SDK 2.2.0:
+On the sandbox the result of a card payment depends on the **amount**. GoPay's
+[test environment guide](https://help.gopay.com/en/articles/16847061-making-payments-in-the-test-environment)
+gives two rules, for the last two digits of the amount:
 
-| Card | Result on the sandbox |
-| --- | --- |
-| `4444 4444 4444 4448`, expiry `12/28`, CVV `123` | The charge ends `SUCCEEDED` |
-| `4000 0000 0000 0002`, expiry `12/28`, CVV `123` | The charge ends `FAILED`: `awaitChargeState` throws `PAYMENT_DECLINED` (`PAYMENT_006`). The sandbox may or may not send a `fail_reason` with it, so the message is either `Charge failed: PAYMENT_FAILED` or only `Charge failed`; the app has to handle both |
+| Amount ends in | Example | Result on the sandbox |
+| --- | --- | --- |
+| `00` | 10.00 CZK, `amount` `1000` | Authorised: the payment is `PAID` and the charge ends `SUCCEEDED` |
+| `04` | 15.04 EUR, `amount` `1504` | Declined: the charge ends `FAILED` and `awaitChargeState` throws `PAYMENT_DECLINED` (`PAYMENT_006`). The sandbox may or may not send a `fail_reason` with it, so the message is either `Charge failed: PAYMENT_FAILED` or only `Charge failed`; the app has to handle both. |
 
-The test card table says nothing about 3DS. GoPay told us that the sandbox asks for a 3DS
-challenge on the card `5443 2280 0024 0128` (expiry `12/28`, CVV `123`) on a payment of more than
-800 CZK or 30 EUR, and in our checks it does so consistently. The challenge is the page of GoPay's
-ACS simulator, with buttons for a fully authenticated payment (pay), a partially authenticated one,
-and an unauthenticated one (cancel). `4444 4444 4444 4448` was authenticated without a challenge.
-In production the challenge comes when the card's bank asks for it.
+The guide lists two cards for this, Visa `4444 4444 4444 4448` and Mastercard
+`5447 3800 0000 0006`, with any CVV and any expiry in the future, and says nothing about other
+amounts. In our checks `4444 4444 4444 4448` (expiry `12/28`, CVV `123`) was paid at 1 CZK and
+declined at 1.04 CZK. `4000 0000 0000 0002`, which is not in the guide, was declined in our checks.
+
+The guide says nothing about 3DS. GoPay told us that the sandbox asks for a 3DS challenge on the
+card `5443 2280 0024 0128` (expiry `12/28`, CVV `123`), which is not in the guide either, on a
+payment of more than 800 CZK or 30 EUR, and in our checks it does so consistently. The challenge is
+the page of GoPay's ACS simulator, with buttons for a fully authenticated payment (pay), a partially
+authenticated one, and an unauthenticated one (cancel). `4444 4444 4444 4448` was authenticated
+without a challenge. In production the challenge comes when the card's bank asks for it.
 
 ## Error handling
 
@@ -2171,6 +2176,26 @@ Central by a GitHub Actions workflow. See [`sdk/docs/PUBLISHING.md`](sdk/docs/PU
 The tag creates the GitHub release on its own: the `GitHub release` workflow names it after the
 version and takes its notes from `CHANGELOG.md` at the tag. To create one for an older tag, or to
 rewrite its notes, run the workflow by hand with that tag.
+
+## Contributing
+
+This SDK and the [iOS SDK](https://github.com/gopaycommunity/gopay-ios-sdk)
+are one product with one public API (see [Shared API with iOS](#shared-api-with-ios)).
+A change to the public API, the error codes, the request and response models or the demo app gets
+the same change in the iOS SDK; a difference that stays is a deliberate one and is written down
+in both READMEs.
+
+- The error codes (`AUTH_*`, `PAYMENT_*`, …, listed in
+  [`sdk/docs/ERROR_CODES.md`](sdk/docs/ERROR_CODES.md)) are a contract shared by both SDKs and
+  the React Native SDK on top of them. A code is never added, renamed or given another meaning on
+  one platform only.
+- The source of truth for the gateway API is GoPay's
+  [OpenAPI specification](https://api-docs.gopay.com/spec/en/payments.yaml) with the
+  [API documentation](https://api-docs.gopay.com/en/api). The
+  `Payments.yaml` in this repository is an old copy; do not rely on it for hosts, scopes or
+  schemas.
+- The card form is built on the platform's own controls (Compose text fields). Custom
+  drawing does not belong in the SDK; theming is a choice on top of the native default.
 
 ## License
 
