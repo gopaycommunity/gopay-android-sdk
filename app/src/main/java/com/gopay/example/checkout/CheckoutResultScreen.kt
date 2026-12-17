@@ -181,7 +181,8 @@ fun CheckoutResultScreen(
         if (outcome.isSuccess) {
             PrimaryButton(text = "Back to shop", onClick = onDone)
         } else {
-            SecondaryButton(text = "Cancel order", onClick = onDone)
+            // Not while Refresh waits: leaving closes the session under the wait. iOS does the same.
+            SecondaryButton(text = "Cancel order", enabled = !isRefreshing, onClick = onDone)
         }
     }
 }

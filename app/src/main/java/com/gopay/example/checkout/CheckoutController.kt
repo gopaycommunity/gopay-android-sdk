@@ -335,7 +335,7 @@ class CheckoutController internal constructor(private val services: CheckoutServ
             // the one on screen, rather than in the checkout's banner behind it.
             if (!hasLeft) afterInterruptedCharge(current, e)
         } catch (e: Exception) {
-            if (!hasLeft) outcome = unread(current, outcome?.response, e)
+            if (!hasLeft) outcome = unread(current, shownCharge(current), e)
         } finally {
             busyLabel = null
         }
@@ -545,7 +545,7 @@ class CheckoutController internal constructor(private val services: CheckoutServ
         } catch (e: Exception) {
             // The charge may be through, so no new payment: the result screen and its Refresh,
             // with the reason where that screen shows it rather than behind it in a banner.
-            outcome = unread(current, outcome?.response, e)
+            outcome = unread(current, shownCharge(current), e)
             return
         }
         val charge = read.charge
@@ -610,6 +610,13 @@ class CheckoutController internal constructor(private val services: CheckoutServ
             )
         }
     }
+
+    /**
+     * The charge the result screen shows for [current]'s payment; one left from another payment
+     * says nothing about this one. The iOS demo reads it the same way.
+     */
+    private fun shownCharge(current: PaymentSessionApi) =
+        outcome?.takeIf { it.paymentId == current.paymentId }?.response
 
     /** The result of a payment whose state could not be read; [lastRead] is what was known before. */
     private fun unread(current: PaymentSessionApi, lastRead: ChargePaymentResponse?, error: Exception) = Outcome(

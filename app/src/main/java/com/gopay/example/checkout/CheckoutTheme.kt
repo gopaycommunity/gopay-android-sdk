@@ -138,17 +138,21 @@ fun PrimaryButton(
 fun SecondaryButton(
     text: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .height(50.dp),
         shape = RoundedCornerShape(CheckoutTheme.controlRadius),
         colors = ButtonDefaults.buttonColors(
             containerColor = CheckoutTheme.surfaceSunken,
-            contentColor = CheckoutTheme.ink
+            contentColor = CheckoutTheme.ink,
+            disabledContainerColor = CheckoutTheme.surfaceSunken.copy(alpha = 0.5f),
+            disabledContentColor = CheckoutTheme.ink.copy(alpha = 0.4f)
         )
     ) {
         Text(text = text, fontSize = 16.sp, fontWeight = FontWeight.Medium)

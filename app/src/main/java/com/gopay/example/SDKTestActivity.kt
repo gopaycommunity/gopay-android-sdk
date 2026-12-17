@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,8 +87,12 @@ class SDKTestActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            ExampleAppTheme {
-                SDKTestScreen()
+            // The fixed palette of the other screens, not the wallpaper's (dynamicColor), and a
+            // background of its own, so the console reads in dark mode too.
+            ExampleAppTheme(dynamicColor = false) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SDKTestScreen()
+                }
             }
         }
     }
@@ -122,6 +127,19 @@ fun SDKTestScreen() {
                        else "$responseText\n\n$message"
     }
 
+    /**
+     * What the console prints of a charge besides its id and state: why it failed, and the card
+     * the gateway names, when the answer carries them. The iOS console prints the whole response,
+     * these fields included.
+     */
+    fun chargeDetails(resp: ChargePaymentResponse): String = buildString {
+        resp.failReason?.let { append("\nFail reason: $it") }
+        resp.paymentInstrument?.details?.let { card ->
+            card.maskedPan?.let { append("\nCard: $it") }
+            card.scheme?.let { append("\nScheme: $it") }
+        }
+    }
+
     fun run(label: String, block: suspend () -> Unit) {
         // Taken on the tap itself, not in the coroutine: a second tap can land before the buttons
         // have redrawn disabled, and finds the label held.
@@ -137,7 +155,7 @@ fun SDKTestScreen() {
                     return@launch
                 }
                 log("Error [${e.code}]: ${e.message}" +
-                    e.chargeState?.let { "\nCharge ${it.id} ended ${it.state}" }.orEmpty() +
+                    e.chargeState?.let { "\nCharge ${it.id} ended ${it.state}" + chargeDetails(it) }.orEmpty() +
                     e.httpContext?.let { "\nHTTP ${it.statusCode} ${it.requestMethod} ${it.requestUrl}" +
                         (it.responseBody?.takeIf { b -> b.isNotEmpty() }?.let { b -> "\n${b.take(300)}" } ?: "") }.orEmpty())
             } catch (e: CancellationException) {
@@ -196,19 +214,28 @@ fun SDKTestScreen() {
      * the gateway by hand, and the challenge window is only tens of seconds long.
      */
     suspend fun watchForAction(s: PaymentSession) {
+        // An action that stays the same is logged once, not on each of up to 20 reads.
+        var shownAction: String? = null
         val found = watch(s) { poll, resp ->
             val action = resp.action
+            if (action != null) {
+                val described = "Action: ${action.actionType} (${action.state})\nRedirect: ${action.redirectUrl ?: "N/A"}"
+                if (described != shownAction) {
+                    log("// poll $poll -> ${resp.state}\n$described")
+                    shownAction = described
+                }
+            }
             when {
-                action != null -> {
-                    log("// poll $poll -> ${resp.state}\nAction: ${action.actionType} (${action.state})\nRedirect: ${action.redirectUrl ?: "N/A"}")
-                    action.redirectUrl?.let {
-                        pending3dsUrl = it
-                        log("3DS required — tap \"Handle 3DS verification\" now, the window is short.")
-                    }
+                action?.redirectUrl != null -> {
+                    pending3dsUrl = action.redirectUrl
+                    log("3DS required — tap \"Handle 3DS verification\" now, the window is short.")
                     true
                 }
+                // An action without an address to open is nothing to tap yet: watching on, the
+                // address can still come with a later read.
                 resp.state.isTerminal -> {
-                    log("// poll $poll -> ${resp.state}, no action")
+                    val ending = if (action == null) "no action" else "an action without redirect_url"
+                    log("// poll $poll -> ${resp.state}, $ending" + chargeDetails(resp))
                     true
                 }
                 else -> false
@@ -226,7 +253,7 @@ fun SDKTestScreen() {
      */
     suspend fun watchForFinalState(s: PaymentSession) {
         val found = watch(s) { poll, resp ->
-            log("// poll $poll -> ${resp.state}")
+            log("// poll $poll -> ${resp.state}" + if (resp.state.isTerminal) chargeDetails(resp) else "")
             resp.state.isTerminal
         }
         if (!found) log("No terminal state after $CHARGE_POLL_ATTEMPTS polls; charge still in flight, tap \"Get charge state\" later.")
@@ -252,7 +279,7 @@ fun SDKTestScreen() {
         val actionInfo = response.action?.let {
             "Action: ${it.actionType} (${it.state})\nRedirect: ${it.redirectUrl ?: "N/A"}"
         } ?: "Action: none"
-        log("// $callLabel -> ChargePaymentResponse\nCharge ID: ${response.id}\nState: ${response.state}\n$actionInfo")
+        log("// $callLabel -> ChargePaymentResponse\nCharge ID: ${response.id}\nState: ${response.state}${chargeDetails(response)}\n$actionInfo")
         response.action?.redirectUrl?.let { pending3dsUrl = it }
         if (pending3dsUrl == null) watchForAction(s)
         else log("3DS required — tap \"Handle 3DS verification\" to continue.")
@@ -305,9 +332,14 @@ fun SDKTestScreen() {
             ) {
                 run("Start session") {
                     session?.close()
-                    // The old payment's 3DS link dies with its session; keeping it would let the
-                    // button open the verification of a payment that is long gone.
+                    // Everything of the old session goes before the call: a start that throws would
+                    // otherwise leave the closed session behind, every operation answering
+                    // AUTH_013 and "Session live" showing the old payment, and its 3DS link, card
+                    // token and JWE armed for the next tap. iOS drops the same.
+                    session = null
                     pending3dsUrl = null
+                    cardToken = ""
+                    jwe = ""
                     val started = GopaySDK.getInstance().startPaymentSession(
                         paymentId = paymentId.trim(),
                         paymentSecret = paymentSecret.trim()
@@ -331,6 +363,8 @@ fun SDKTestScreen() {
                         session?.close()
                         session = null
                         pending3dsUrl = null
+                        cardToken = ""
+                        jwe = ""
                         log("Session closed.")
                     }, enabled = !isBusy) { Text("Close") }
                 }
@@ -417,7 +451,7 @@ fun SDKTestScreen() {
                         val actionInfo = resp.action?.let {
                             "Action: ${it.actionType} (${it.state})\nRedirect: ${it.redirectUrl ?: "N/A"}"
                         } ?: "Action: none"
-                        log("// getChargeState() -> ChargePaymentResponse\nState: ${resp.state}\nCharge ID: ${resp.id}\n$actionInfo")
+                        log("// getChargeState() -> ChargePaymentResponse\nState: ${resp.state}\nCharge ID: ${resp.id}${chargeDetails(resp)}\n$actionInfo")
                         resp.action?.redirectUrl?.let { pending3dsUrl = it }
                     }
                 }
@@ -436,7 +470,7 @@ fun SDKTestScreen() {
                                 onActionRequired = { log("// 3DS required, the SDK opens it: $it") }
                             )
                         )
-                        log("// awaitChargeState() -> ChargePaymentResponse\nState: ${resp.state}\nCharge ID: ${resp.id}")
+                        log("// awaitChargeState() -> ChargePaymentResponse\nState: ${resp.state}\nCharge ID: ${resp.id}${chargeDetails(resp)}")
                     }
                 }
 
@@ -456,7 +490,7 @@ fun SDKTestScreen() {
                         )
                         pending3dsUrl = null
                         val finalState = s.getChargeState()
-                        log("// getChargeState() after 3DS -> ChargePaymentResponse\nState: ${finalState.state}\nCharge ID: ${finalState.id}")
+                        log("// getChargeState() after 3DS -> ChargePaymentResponse\nState: ${finalState.state}\nCharge ID: ${finalState.id}${chargeDetails(finalState)}")
                         if (!finalState.state.isTerminal) watchForFinalState(s)
                     }
                 }

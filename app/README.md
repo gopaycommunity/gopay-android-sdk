@@ -135,7 +135,9 @@ The screen is split into four numbered sections. Sections 3 and 4 appear once a 
    screen says **1 000 Kč (3DS)**, and fills in the `payment_id` / `payment_secret` fields
    and `return_url`, the address the payment was created with, which 3DS verification watches for.
 3. **2. Payment session** — tap **Start session**. Auth happens eagerly, so bad credentials fail
-   here. A "Session live: …" row with a **Close** button appears.
+   here. A "Session live: …" row with a **Close** button appears. **Restart session** closes the
+   session first and drops its card token, JWE and 3DS link, so a start that fails leaves no
+   session behind.
 4. **3. Operations** —
    - **Get status** to confirm the payment.
    - Then charge it one of three ways:
@@ -148,6 +150,7 @@ The screen is split into four numbered sections. Sections 3 and 4 appear once a 
      the managed WebView. The gateway does not always answer the charge with the action: when it
      does not, the console polls `getChargeState()` once a second for 20 seconds and enables the
      button as soon as the action turns up, so the challenge window is not lost to hand-refreshing.
+     An action without a `redirect_url` keeps the watch going.
      A poll that fails is logged and the watch carries on. After the verification returns, the
      gateway still answers `PROCESSING` for a while, so the console polls the same way until the
      charge reaches `SUCCEEDED` or `FAILED`, with the same cap. The link stays armed after a

@@ -405,6 +405,78 @@ class CheckoutControllerPaymentTest {
         assertEquals(listOf("payment-1"), services.created)
     }
 
+    /** A wait that reads the charge as processing and then gives up: the pending result shows it. */
+    private fun processingThenTimeout(session: FakeSession): Nothing {
+        session.awaitOptions?.onStateChange?.invoke(chargeIn(ChargeState.PROCESSING))
+        throw sdkError(GopayErrorCodes.PAYMENT_TIMEOUT, "Timed out")
+    }
+
+    @Test
+    fun `a refresh that cannot read the payment keeps the charge the result screen showed`() = runTest {
+        controller.open()
+        val session = services.last
+        session.awaits = mutableListOf(
+            { processingThenTimeout(session) },
+            { throw sdkError(GopayErrorCodes.NETWORK_SERVER_ERROR, "HTTP 503") }
+        )
+        session.outcome = { throw sdkError(GopayErrorCodes.NETWORK_NO_CONNECTION, "No internet connection") }
+
+        controller.pay()
+        assertEquals(ChargeState.PROCESSING, controller.outcome?.response?.state)
+
+        controller.refreshChargeState()
+
+        val result = controller.outcome!!
+        assertTrue(result.isUnread)
+        assertEquals("charge-1", result.response?.id)
+        assertEquals(ChargeState.PROCESSING, result.state)
+        assertEquals("payment-1", result.paymentId)
+        assertEquals(listOf("payment-1"), services.created)
+    }
+
+    @Test
+    fun `a refresh error outside the SDK is a state that could not be read on the result screen`() = runTest {
+        controller.open()
+        val session = services.last
+        session.awaits = mutableListOf(
+            { processingThenTimeout(session) },
+            { throw IllegalStateException("socket closed") }
+        )
+
+        controller.pay()
+        assertEquals(ChargeState.PROCESSING, controller.outcome?.response?.state)
+        controller.refreshChargeState()
+
+        val result = controller.outcome!!
+        assertTrue(result.isUnread)
+        assertTrue(result.message!!.startsWith("Couldn't check the payment: "))
+        assertEquals("charge-1", result.response?.id)
+        assertEquals("payment-1", result.paymentId)
+        assertNull(controller.banner)
+        assertFalse("getPaymentOutcome" in session.calls)
+    }
+
+    @Test
+    fun `a refresh of the next payment does not show the declined payment's charge as its own`() = runTest {
+        controller.open()
+        services.last.awaits = mutableListOf({
+            throw sdkError(GopayErrorCodes.PAYMENT_DECLINED, "The charge failed", chargeIn(ChargeState.FAILED))
+        })
+
+        controller.pay()
+        assertEquals("payment-1", controller.outcome?.paymentId)
+        assertEquals("payment-2", controller.paymentId)
+
+        services.last.awaits = mutableListOf({ throw IllegalStateException("socket closed") })
+        controller.refreshChargeState()
+
+        val result = controller.outcome!!
+        assertTrue(result.isUnread)
+        assertEquals("payment-2", result.paymentId)
+        assertNull(result.response)
+        assertEquals(ChargeState.UNKNOWN, result.state)
+    }
+
     @Test
     fun `a wait that ends in an error after the state was read is not finished, not unread`() = runTest {
         controller.open()

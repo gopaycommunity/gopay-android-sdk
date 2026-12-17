@@ -379,30 +379,30 @@ private fun PayBar(model: CheckoutController, onPay: () -> Unit, onOpenAgain: ()
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // The payment could not be created or its session started: nothing to pay until it is,
-        // so the pay button below stays disabled and this is the way on.
-        model.openError?.let { error ->
+        // so the pay button below stays disabled and this is the way on. One banner at a time, in
+        // the warning color, as on iOS: this one wins over the other.
+        val openError = model.openError
+        if (openError != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(CheckoutTheme.danger.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
+                    .background(CheckoutTheme.warning.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
                     .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     Icons.Filled.Info,
                     contentDescription = null,
-                    tint = CheckoutTheme.danger,
+                    tint = CheckoutTheme.warning,
                     modifier = Modifier.size(15.dp)
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(error, fontSize = 13.sp, color = CheckoutTheme.danger, modifier = Modifier.weight(1f))
+                Text(openError, fontSize = 13.sp, color = CheckoutTheme.warning, modifier = Modifier.weight(1f))
                 TextButton(onClick = onOpenAgain) {
-                    Text("Try again", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CheckoutTheme.danger)
+                    Text("Try again", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CheckoutTheme.warning)
                 }
             }
-        }
-
-        model.banner?.let { banner ->
+        } else model.banner?.let { banner ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
